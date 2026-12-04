@@ -597,7 +597,7 @@ sub decodeDimensions($)
   return $dimensions;
 }
 
-# 'Supporting book' record.
+# 'Supporting book' record. Only occurs in BIFF8.
 sub decodeSupBook($)
 {
   my ($bytes) = @_;
@@ -607,9 +607,9 @@ sub decodeSupBook($)
   my $supBook = $decoder->decodeHash(['sheetCount:u16']);
 
   my $length = $decoder->decodeField('u16');
-  if ($length <= 0x00FF)
+  if (($length >= 0x0001) && ($length <= 0x00FF))
   {
-    my $path = Encode::decode('cp-1252', $decoder->getBytes($length));
+    my $path = decodeNoLenXLUnicodeString($decoder, $length);
     if ($path eq "\x00")
     {
       $supBook->{type} = 'sheet-self';
@@ -621,7 +621,7 @@ sub decodeSupBook($)
     else
     {
       $supBook->{type} = 'path';
-      $supBook->{path} = Encode::decode('cp-1252', $decoder->getBytes($length));
+      $supBook->{path} = $path;
     }
   }
   elsif ($length == 0x0401)
@@ -640,12 +640,13 @@ sub decodeSupBook($)
   }
 
   # Read sheet names, if included
-  if (defined($supBook->{sheetCount}))
+  if ($decoder->bytesLeft() > 0)
   {
     $supBook->{sheetNames} = [];
     for (my $i = 0; $i < $supBook->{sheetCount}; $i++)
     {
-      push(@{$supBook->{sheetNames}}, decodeXLUnicodeString($decoder));
+      my $sheetName = decodeXLUnicodeString($decoder);
+      push(@{$supBook->{sheetNames}}, $sheetName);
     }
   }
 
