@@ -52,6 +52,36 @@ sub getToken($)
   return $self->{tokens}->[$index];
 }
 
+sub unparseArrayLiteralElement($)
+{
+  my $self = shift();
+  my ($e) = @_;
+
+  my $t = $e->{t};
+  if ($t == Spreadsheet::Nifty::TYPE_NULL)
+  {
+    return '';
+  }
+  elsif ($t == Spreadsheet::Nifty::TYPE_NUM)
+  {
+    return $e->{v};
+  }
+  elsif ($t == Spreadsheet::Nifty::TYPE_STR)
+  {
+    return "\"" . ($e->{v} =~ s/"/""/r) . "\"";
+  }
+  elsif ($t == Spreadsheet::Nifty::TYPE_BOOL)
+  {
+    return ($e->{v} ? 'TRUE' : 'FALSE');
+  }
+  elsif ($t == Spreadsheet::Nifty::TYPE_ERR)
+  {
+    return Spreadsheet::Nifty->errorName($Spreadsheet::Nifty::BIFF::Constants::errorMap->{$e->{v}});
+  }
+
+  ...;
+}
+
 sub unparse($)
 {
   my $self = shift();
@@ -155,7 +185,13 @@ sub unparse($)
     }
     else  # Classified tokens
     {
-      if ($t->{id} == 0x01)
+      if ($t->{id} == 0x00)
+      {
+        # tArray - An array literal
+        my $str = '{' . join(';', map({ join(',', map({ $self->unparseArrayLiteralElement($_) } @{$_})) } @{$t->{array}})) . '}';
+        push(@{$stack}, $str);
+      }
+      elsif ($t->{id} == 0x01)
       {
         # tFunc - Function call with fixed number of args
         my $function = Spreadsheet::Nifty::BIFF::Functions::getFunctionById($t->{func}->{func});

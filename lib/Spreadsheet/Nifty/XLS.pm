@@ -54,5 +54,4 @@ sub bofToBiffVersion($)
   return $versionMap->{$bof};
 }
 
-
 1;

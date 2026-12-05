@@ -9,17 +9,6 @@ use Spreadsheet::Nifty::BIFF::FormulaDecoder;
 
 my $formulaDecoder = Spreadsheet::Nifty::BIFF::FormulaDecoder->new(Spreadsheet::Nifty::BIFF::Constants::BIFF_V12);
 
-my $errorMap =
-{
-   0 => 1,  # #NULL!
-   7 => 2,  # #DIV/0!
-  15 => 3,  # #VALUE!
-  23 => 4,  # #REF!
-  29 => 5,  # #NAME?
-  36 => 6,  # #NUM!
-  42 => 7,  # #NA!
-};
-
 # === Class methods ===
 
 sub new($$$;$)
@@ -44,7 +33,7 @@ sub value()
 
   if ($self->{t} == Spreadsheet::Nifty::TYPE_ERR)
   {
-    return $errorMap->{$self->{v}};
+    return $Spreadsheet::Nifty::BIFF::Constants::errorMap->{$self->{v}};
   }
 
   return $self->{v};

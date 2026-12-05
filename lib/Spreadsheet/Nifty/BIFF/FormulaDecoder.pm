@@ -258,6 +258,138 @@ sub decodeAreaRef3d($)
   return $ref;
 }
 
+# Decodes an array literal. Arrays are always 2D.
+# Note that this is normally stored in the 'extra' stream.
+# This method is good for BIFF5 or BIFF8. See decodeArrayLiteralBiff12.
+sub decodeArrayLiteral($$$)
+{
+  my $self = shift();
+  my ($decoder, $rowCount, $colCount) = @_;
+
+  my $array = [];
+  for (my $r = 0; $r < $rowCount; $r++)
+  {
+    my $row = [];
+    for (my $c = 0; $c < $colCount; $c++)
+    {
+      my $t = $decoder->decodeField('u8');
+
+      my $e = {};
+      if ($t == 0x00)  # Null/empty
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_NULL;
+      }
+      elsif ($t == 0x01)  # Number
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_NUM;
+        $e->{v} = $decoder->decodeField('f64');
+      }
+      elsif ($t == 0x02)  # String
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_STR;
+        if ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V5)
+        {
+          my $len = $decoder->decodeField('u8');
+          $e->{v} = Encode::decode('cp-1252', $decoder->getBytes($len));
+        }
+        elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V8)
+        {
+          my $len = $decoder->decodeField('u16');
+          my $flags = $decoder->decodeField('u8');
+          if ($flags & 0x01)
+          {
+            $e->{v} = Encode::decode('UTF-16LE', $decoder->getBytes($len * 2));
+          }
+          else
+          {
+            $e->{v} = Encode::decode('iso-8859-1', $decoder->getBytes($len));
+          }
+        }
+        else
+        {
+          ...;
+        }
+      }
+      elsif ($t == 0x04)  # Boolean
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_BOOL;
+        $e->{v} = $decoder->decodeField('u8');
+        $decoder->getBytes(7);
+      }
+      elsif ($t == 0x10)  # Error
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_ERR;
+        $e->{v} = $decoder->decodeField('u8');
+        $decoder->getBytes(7);
+      }
+      else
+      {
+        die(sprintf("decodeArrayLiteral(): Unexpected type byte 0x%02X", $t));
+      }
+
+      push(@{$row}, $e);
+    }
+
+    push(@{$array}, $row);
+  }
+
+  return $array;
+}
+
+# Decodes an array literal. Arrays are always 2D.
+# Note that this is normally stored in the 'extra' stream.
+# This method is good for BIFF12.
+sub decodeArrayLiteralBiff12($$$)
+{
+  my $self = shift();
+  my ($decoder, $rowCount, $colCount) = @_;
+
+  my $array = [];
+  for (my $r = 0; $r < $rowCount; $r++)
+  {
+    my $row = [];
+    for (my $c = 0; $c < $colCount; $c++)
+    {
+      my $t = $decoder->decodeField('u8');
+
+      my $e = {};
+      if ($t == 0x00)  # Number
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_NUM;
+        $e->{v} = $decoder->decodeField('f64');
+      }
+      elsif ($t == 0x01)  # String
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_STR;
+        my $len = $decoder->decodeField('u16');
+        ($len >= 256) && die("decodeArrayLiteral(): String too long");
+        $e->{v} = Encode::decode('UTF-16LE', $decoder->getBytes($len * 2));
+      }
+      elsif ($t == 0x02)  # Boolean
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_BOOL;
+        $e->{v} = $decoder->decodeField('u8');
+      }
+      elsif ($t == 0x04)  # Error
+      {
+        $e->{t} = Spreadsheet::Nifty::TYPE_ERR;
+        $e->{v} = $decoder->decodeField('u8');
+        $decoder->getBytes(3);
+      }
+      else
+      {
+        die(sprintf("decodeArrayLiteralBiff12(): Unexpected type byte 0x%02X", $t));
+      }
+
+      push(@{$row}, $e);
+    }
+
+    push(@{$array}, $row);
+  }
+
+  return $array;
+}
+
 sub decode($$)
 {
   my $self = shift();
@@ -402,7 +534,41 @@ sub decode($$)
     }
     else  # Classified tokens
     {
-      if ($id == 0x01)
+      if ($id == 0x00)
+      {
+        # tArray - An array literal
+
+        if ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V5)
+        {
+          $decoder->getBytes(7);  # Ignored padding bytes
+          $token->{colCount} = $extraDecoder->decodeField('u8');
+          ($token->{colCount} == 0) && do { $token->{colCount} = 256; };
+          $token->{rowCount} = $extraDecoder->decodeField('u16');
+          $token->{array} = $self->decodeArrayLiteral($extraDecoder, $token->{rowCount}, $token->{colCount});
+        }
+        elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V8)
+        {
+          $decoder->getBytes(7);  # Ignored padding bytes
+          $token->{colCount} = $extraDecoder->decodeField('u8') + 1;
+          $token->{rowCount} = $extraDecoder->decodeField('u16') + 1;
+          $token->{array} = $self->decodeArrayLiteral($extraDecoder, $token->{rowCount}, $token->{colCount});
+        }
+        elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V12)
+        {
+          $decoder->getBytes(14);  # Ignored padding bytes
+          $token->{colCount} = $extraDecoder->decodeField('u32');
+          ($token->{colCount} == 0) && die("Array literal with zero columns");
+          $token->{rowCount} = $extraDecoder->decodeField('u32');
+          ($token->{rowCount} == 0) && die("Array literal with zero rows");
+          $token->{array} = $self->decodeArrayLiteralBiff12($extraDecoder, $token->{rowCount}, $token->{colCount});
+        }
+        else
+        {
+          ...;
+        }
+
+      }
+      elsif ($id == 0x01)
       {
         # tFunc
         $token->{func} = $decoder->decodeHash(['func:u16']);
