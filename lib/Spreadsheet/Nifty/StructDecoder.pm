@@ -2,6 +2,10 @@
 use warnings;
 use strict;
 
+# NOTE: A spec of 'x:bytes[4]' gives back a single field of 4 bytes, whereas
+#  a spec of 'x[4]:u8' gives back an array of 4 single bytes. Note the
+#  placement of the square brackets.
+
 package StructDecoder;
 
 use Encode qw();
@@ -190,7 +194,7 @@ sub decodeHash($)
 
   for my $field (@{$fields})
   {
-    ($field !~ m#^(\w*)(?:\[(\d+)\])?:(\w+)(?:\[(\w+)\])?$#) && die("Bad field spec: '$field'");
+    ($field !~ m#^(\w*)(?:\[(\w+)\])?:(\w+)(?:\[(\w+)\])?$#) && die("Bad field spec: '$field'");
     my ($name, $count, $type, $size) = ($1, $2, $3, $4);
     #STDERR->printf("SPEC: '%s' name '%s' count '%s', type '%s', size '%s'\n", $field, $name // 'undef', $count // 'undef', $type // 'undef', $size // 'undef');
 
@@ -207,9 +211,26 @@ sub decodeHash($)
       }
       else
       {
-        die("Unknown size spec: '$size'");
+        die("Unknown type size spec: '$size'");
       }
       #STDERR->printf("SIZE: '%s'\n", $size);
+    }
+
+    # Also interpret array count
+    if (defined($count))
+    {
+      if ($count =~ m#^\d+$#)
+      {
+        $count = int($count)
+      }
+      elsif (defined($hash->{$count}))
+      {
+        $count = $hash->{$count};
+      }
+      else
+      {
+        die("Unknown array count spec: '$count'");
+      }
     }
 
     (defined($count)) && (defined($size)) && die("Array with count of type with size not supported");  # TODO

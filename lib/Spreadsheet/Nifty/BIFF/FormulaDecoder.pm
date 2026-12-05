@@ -477,7 +477,7 @@ sub decode($$)
         {
           # tAttrChoose
           #printf("  tAttrChoose\n");
-          $token->{attr}->{choose} = $decoder->decodeHash(['choiceCount:u16', 'jumpTable:u16[choiceCount]', 'skipCount:u16']);
+          $token->{attr}->{choose} = $decoder->decodeHash(['choiceCount:u16', 'jumpTable[choiceCount]:u16', 'skipCount:u16']);
         }
         elsif ($flags == 0x08)
         {

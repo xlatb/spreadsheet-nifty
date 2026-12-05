@@ -687,6 +687,8 @@ sub openSheet($)
   my $self = shift();
   my ($index) = @_;
 
+  (!defined($index)) && return undef;
+
   # Bounds check
   my $count = $self->getSheetCount();
   (($index < 0) || ($index >= $count)) && return undef;  # Out of bounds
