@@ -607,7 +607,13 @@ sub decodeSupBook($)
   my $supBook = $decoder->decodeHash(['sheetCount:u16']);
 
   my $length = $decoder->decodeField('u16');
-  if (($length >= 0x0001) && ($length <= 0x00FF))
+
+  # MS documents the path length as being limited to 0xFF, in spite of the
+  #  16-bit length field. I've seen file specimens with longer lengths, so
+  #  I'll try to handle those.
+  # I'll allow lengths up to 0x3FF. The sentinel values start at 0x401, so
+  #  it doesn't make much sense to supports lengths much higher.
+  if (($length >= 0x0001) && ($length <= 0x03FF))
   {
     my $path = decodeNoLenXLUnicodeString($decoder, $length);
     if ($path eq "\x00")
