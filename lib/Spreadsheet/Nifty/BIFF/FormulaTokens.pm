@@ -69,15 +69,33 @@ my $basicTokens =
 
 my $classifiedTokens =
 [
-  {id => 0x01, name => 'tFunc',    size5 => 3, size8 => 3},
-  {id => 0x02, name => 'tFuncVar', size5 => 4, size8 => 4},
-  {id => 0x03, name => 'tName',    size5 => 15, size8 => 5},
-  {id => 0x04, name => 'tRef',     size5 => 3, size8 => 4},
-  {id => 0x05, name => 'tArea',    size5 => 7, size8 => 9},
-  {id => 0x0C, name => 'tRefN',    size5 => 4, size8 => 5},
-  {id => 0x0D, name => 'tAreaN',   size5 => 7, size8 => 9},
-  {id => 0x1A, name => 'tRef3d',   size5 => 17, size8 => 6},
-  {id => 0x1B, name => 'tArea3d',  size5 => 20, size8 => 10},
+  {id => 0x00, name => 'tArray',     size5 => 8,  size8 => 8},
+  {id => 0x01, name => 'tFunc',      size5 => 3,  size8 => 3},
+  {id => 0x02, name => 'tFuncVar',   size5 => 4,  size8 => 4},
+  {id => 0x03, name => 'tName',      size5 => 15, size8 => 5},
+  {id => 0x04, name => 'tRef',       size5 => 3,  size8 => 4},
+  {id => 0x05, name => 'tArea',      size5 => 7,  size8 => 9},
+  {id => 0x06, name => 'tMemArea',   size5 => 7,  size8 => 7},
+  {id => 0x07, name => 'tMemErr',    size5 => 7,  size8 => 7},
+  {id => 0x08, name => 'tMemNoMem',  size5 => 7,  size8 => 7},
+  {id => 0x09, name => 'tMemFunc',   size5 => 3,  size8 => 3},
+  {id => 0x0A, name => 'tRefErr',    size5 => 4,  size8 => 5},
+  {id => 0x0B, name => 'tAreaErr',   size5 => 7,  size8 => 9},
+  {id => 0x0C, name => 'tRefN',      size5 => 4,  size8 => 5},
+  {id => 0x0D, name => 'tAreaN',     size5 => 7,  size8 => 9},
+  {id => 0x0E, name => 'tMemAreaN',  size5 => 3,  size8 => 3},
+  {id => 0x0F, name => 'tMemNoMemN', size5 => 3,  size8 => 3},
+
+  # 0x10 through 0x17 are unused.
+  # 0x18 is tFuncCE, last used in BIFF3.
+
+  {id => 0x19, name => 'tNameX',     size5 => 25, size8 => 7},
+  {id => 0x1A, name => 'tRef3d',     size5 => 17, size8 => 6},
+  {id => 0x1B, name => 'tArea3d',    size5 => 20, size8 => 10},
+  {id => 0x1C, name => 'tRefErr3d',  size5 => 18, size8 => 7},
+  {id => 0x1D, name => 'tAreaErr3d', size5 => 21, size8 => 11},
+
+  # 0x1E through 0x1F are unused.
 ];
 
 # === Class methods ===

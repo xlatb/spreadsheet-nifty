@@ -64,7 +64,6 @@ sub isFileSupported($)
   my $biff = Spreadsheet::Nifty::XLS::BIFFReader->new($workbook->open());
   my $rec = $biff->readRecord();
   (defined($rec)) || return 0;
-  #(($rec->{name} // '') eq 'BOF') || return 0;
   ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::BOF) || return 0;
 
   return 1;
@@ -168,7 +167,6 @@ sub readWorkbookStream($)
 
   my $rec = $self->{biff}->readRecord();
   (!defined($rec)) && return 0;
-  #($rec->{name} ne 'BOF') && return 0;
   ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::BOF) && return 0;
   $self->{offsets}->{workbook}->{bof} = $rec->{offset};
 
@@ -181,14 +179,12 @@ sub readWorkbookStream($)
   while (defined(my $rec = $self->{biff}->readRecord()))
   {
     #printf("Workbook rec: name '%s' length %d\n", $rec->{name}, $rec->{length});
-    #if ($rec->{name} eq 'EOF')
     if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF)
     {
       $self->{offsets}->{workbook}->{eof} = $rec->{offset};
       $self->{offsets}->{workbook}->{next} = $self->{biff}->tell();
       last;
     }
-    #elsif ($rec->{name} eq 'FilePass')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::FILE_PASS)
     {
       my $filePass = Spreadsheet::Nifty::XLS::Decode::decodeFilePass($rec->{payload}, $biffVersion);
@@ -293,6 +289,13 @@ sub readWorkbookStream($)
     {
       my $link = Spreadsheet::Nifty::XLS::Decode::decodeSupBook($rec->{payload});
       push(@{$self->{workbook}->{externals}->{links}}, $link);
+    }
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EXTERN_NAME)
+    {
+      # Adds a name to the most recent SupBook
+      my $link = $self->{workbook}->{externals}->{links}->[-1];
+      (!defined($link->{names})) && do { $link->{names} = []; };
+      push(@{$link->{names}}, Spreadsheet::Nifty::XLS::Decode::decodeExternName($rec->{payload}, $biffVersion));
     }
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EXTERN_SHEET)
     {
@@ -408,7 +411,6 @@ sub scanSheetOffsets($)
     # Read the BOF.
     $self->{biff}->seek($offset);
     my $rec = $self->{biff}->readRecord();
-    #(!defined($rec) || ($rec->{name} ne 'BOF')) && return 0;
     (!defined($rec) || ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::BOF)) && return undef;
     if (!defined($self->{offsets}->{sheets}->[$s]->{bof}))
     {
@@ -419,7 +421,7 @@ sub scanSheetOffsets($)
     # Scan until EOF
     while (defined($rec = $self->{biff}->readRecord()))
     {
-      if ($rec->{name} eq 'EOF')
+      if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF)
       {
         $self->recordSheetOffsets($s, {eof => $rec->{offset}, next => $self->{biff}->tell()});
         #$self->{offsets}->{sheets}->[$s]->{eof}  = $rec->{offset};
@@ -475,7 +477,6 @@ sub readInterface($$)
   # Ignore records until InterfaceEnd
   while (defined(my $rec = $self->{biff}->readRecord()))
   {
-    #(($rec->{name} // '') eq 'InterfaceEnd') && last;
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::INTERFACE_END) && last;
   }
 

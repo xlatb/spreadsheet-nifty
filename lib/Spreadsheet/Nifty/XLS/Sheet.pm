@@ -205,11 +205,14 @@ sub getAutoFilter()
   # But, this external link should always be pointing to a 'workbook-self'
   #  reference with minSheet and maxSheet set to this sheet.
 
-  my $autoFilter = {range => {}};
+  my $autoFilter = {};
+  $autoFilter->{range} = {};
   $autoFilter->{range}->{minRow} = $token->{ref}->{minRow};
   $autoFilter->{range}->{maxRow} = $token->{ref}->{maxRow};
   $autoFilter->{range}->{minCol} = $token->{ref}->{minCol};
   $autoFilter->{range}->{maxCol} = $token->{ref}->{maxCol};
+
+  $autoFilter->{state} = $self->{reader}->getAutoFilterState();
 
   return $autoFilter;
 }

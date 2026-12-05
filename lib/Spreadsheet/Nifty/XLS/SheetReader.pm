@@ -153,37 +153,30 @@ sub readHeader()
     {
       $self->{header}->{index} = Spreadsheet::Nifty::XLS::Decode::decodeIndex($rec->{payload}, $bofVersion);
     }
-    #elsif ($rec->{name} eq 'DefaultRowHeight')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::DEFAULT_ROW_HEIGHT)
     {
       $self->{header}->{defaultRowHeight} = Spreadsheet::Nifty::XLS::Decode::decodeDefaultRowHeight($rec->{payload});
     }
-    #elsif ($rec->{name} eq 'WsBool')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::WS_BOOL)
     {
       $self->{header}->{wsBool} = Spreadsheet::Nifty::XLS::Decode::decodeWsBool($rec->{payload});
     }
-    #elsif ($rec->{name} eq 'Password')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::PASSWORD)
     {
       $self->{header}->{protection}->{password} = unpack('v', $rec->{payload});
     }
-    #elsif ($rec->{name} eq 'DefColWidth')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::DEF_COL_WIDTH)
     {
       $self->{header}->{defaultColWidth} = unpack('v', $rec->{payload});
     }
-    #elsif ($rec->{name} eq 'ColInfo')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::COL_INFO)
     {
       push(@{$self->{header}->{colInfos}}, Spreadsheet::Nifty::XLS::Decode::decodeColInfo($rec->{payload}));
     }
-    #elsif ($rec->{name} eq 'AutoFilterInfo')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::AUTO_FILTER_INFO)
     {
       $self->readAutoFilterSection($rec);
     }
-    #elsif ($rec->{name} eq 'Dimensions')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::DIMENSIONS)
     {
       my $dimensions = Spreadsheet::Nifty::XLS::Decode::decodeDimensions($rec->{payload});
@@ -209,7 +202,7 @@ sub readAutoFilterSection($)
   my $self = shift();
   my ($rec) = @_;
 
-  ($rec->{name} eq 'AutoFilterInfo') || die("readAutoFilterSection(): Expected AutoFilterInfo record");
+  ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::AUTO_FILTER_INFO) || die("readAutoFilterSection(): Expected AutoFilterInfo record");
 
   my $count = unpack('v', $rec->{payload});
 
@@ -223,14 +216,12 @@ sub readAutoFilterSection($)
   while (defined($rec = $self->{biff}->readRecord()))
   {
     ($self->{debug}) && printf("AutoFilter rec: name '%s' length %d\n", $rec->{name}, $rec->{length});
-    #if ($rec->{name} eq 'AutoFilter')
     if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::AUTO_FILTER)
     {
       #printf("AutoFilter\n");
       push(@{$self->{header}->{autoFilter}->{entries}}, Spreadsheet::Nifty::XLS::Decode::decodeAutoFilter($rec->{payload}));
       $lastOffset = $self->{biff}->tell();
     }
-    #elsif ($rec->{name} eq 'AutoFilter12')
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::AUTO_FILTER_12)
     {
       # TODO: Decode?
@@ -299,7 +290,7 @@ sub readRowBlockInfo($)
   $self->{biff}->seek($dbcellOffset);
   my $rec = $self->{biff}->readRecord();
   (!defined($rec)) && return undef;  # End of records
-  (($rec->{name} // '') ne 'DBCell') && return undef;  # Wrong record type
+  ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::DB_CELL) && return undef;  # Wrong record type
 
   # Decode DBCell and adjust the firstRowOffset from relative to absolute
   my $dbcell = Spreadsheet::Nifty::XLS::Decode::decodeDBCell($rec->{payload});
@@ -311,7 +302,6 @@ sub readRowBlockInfo($)
 
   # Read this block's Row records
   ($self->{debug}) && printf("readRowBlockInfo(): Reading Row records...\n");
-#  my $seenRows = {};
   my $rowIndices = [];
   $self->{biff}->seek($blockInfo->{dbcell}->{firstRowOffset});
   while (defined(my $rec = $self->{biff}->readRecord()))
@@ -323,23 +313,13 @@ sub readRowBlockInfo($)
       last;
     }
 
-    if (($rec->{name} // '') ne 'Row')
+    if ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::ROW)
     {
       # Out of Row records in this block
       $blockInfo->{nextOffset} = $rec->{offset};
       last;
     }
 
-#    my $row = Spreadsheet::Nifty::XLS::Decode::decodeRow($rec->{payload});
-#    ($self->{debug}) && print main::Dumper('ROW', $row);
-#
-#    if (!defined($self->{offsets}->{rows}->[$row->{row}]))
-#    {
-#      $self->{offsets}->{rows}->[$row->{row}] = $rec->{offset};
-#      $self->{lengths}->{rows}->[$row->{row}] = $rec->{length};
-#    }
-#
-#    push(@{$rowIndices}, $row->{row});
     my $rowIndex = $self->recordRowRecord($rec);
     push(@{$rowIndices}, $rowIndex);
   }
@@ -674,7 +654,7 @@ sub findRowFirstCellViaIndex($)
   (!defined($rec)) && return undef;  # Couldn't read record
   
   # Skip over any leading 'Uncalced' cell
-  if (($rec->{name} // '') eq 'Uncalced')
+  if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::UNCALCED)
   {
     $rec = $self->{biff}->readRecord();
     (!defined($rec)) && return undef;  # Couldn't read record
@@ -713,14 +693,13 @@ sub findRowFirstCellViaScan($)
   $self->{biff}->seek($offset);
   my $rec = $self->{biff}->readRecord();
   (!defined($rec)) && die("findRowFirstCellViaScan(): Expected a Row record, got EOF");
-  (($rec->{name} // '') ne 'Row') && die(sprintf("findRowFirstCellViaScan(): Expected a Row record, got 0x%04X (%s)", $rec->{type}, $rec->{name}));
+  ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::ROW) && die(sprintf("findRowFirstCellViaScan(): Expected a Row record, got 0x%04X (%s)", $rec->{type}, $rec->{name}));
   my $row = Spreadsheet::Nifty::XLS::Decode::decodeRow($rec->{payload});
   ($rowIndex != $row->{row}) && die(sprintf("Expected Row record for row %d, got row %d", $rowIndex, $row->{row}));
 
   # Skip past the following Row records in this block, if any
   while (defined($rec = $self->{biff}->readRecord()))
   {
-    #($rec->{name} ne 'Row') && last;  # Not a Row record
     ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::ROW) && last;  # Not a Row record
     my $skipRow = Spreadsheet::Nifty::XLS::Decode::decodeRow($rec->{payload});
     ($self->{debug}) && printf("findRowFirstCellViaScan(): Skipping Row record %d...\n", $skipRow->{row});
@@ -766,9 +745,7 @@ sub findRowFirstCellViaScan($)
   while (1)
   {
     (!defined($rec)) && return undef;  # No more records, never found target row
-    #(($rec->{name} // '') eq 'Row') && return undef;  # Hit a new block of rows
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::ROW) && return undef;  # Hit a new block of rows
-    #(($rec->{name} // '') eq 'EOF') && return undef;  # Hit end of of sheet
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF) && return undef;  # Hit end of sheet
 
     # If it's not a cell record, it's not interesting
@@ -946,11 +923,17 @@ sub getExternalSheetReference($)
   my $ref = $self->{workbook}->getExternalSheetReference($index);
   (!defined($ref)) && return undef;
 
-  if ($ref->{externalLink}->{type} eq 'workbook-self')
+  my $type = $ref->{externalLink}->{type};
+  if ($type eq 'workbook-self')
   {
-    return {type => 'workbook-self', minSheet => $ref->{externalSheet}->{minSheet}, maxSheet => $ref->{externalSheet}->{maxSheet}}
+    return {type => $type, minSheet => $ref->{externalSheet}->{minSheet}, maxSheet => $ref->{externalSheet}->{maxSheet}}
+  }
+  elsif ($type eq 'addin')
+  {
+    return {type => $type, names => $ref->{externalLink}->{names}};
   }
 
+  die("SheetReader->getExternalSheetReference(): Unimplemented type '$type'");
   ...;
 }
 
@@ -1044,6 +1027,13 @@ sub getColDimensions()
   my $self = shift();
 
   return [$self->{header}->{dimensions}->{minCol}, $self->{header}->{dimensions}->{maxCol} - 1];
+}
+
+sub getAutoFilterState()
+{
+  my $self = shift();
+
+  return $self->{header}->{autoFilter};
 }
 
 1;

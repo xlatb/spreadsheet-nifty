@@ -195,10 +195,10 @@ sub unparse($)
       }
       elsif ($t->{id} == 0x03)
       {
-        # tName
+        # tName - Reference to a defined name/label
         #printf("tName index %d\n", $t->{index});
-        (!defined($context->{sheet})) && die("No sheet context while unparsing tName token");
-        my $label = $context->{sheet}->{workbook}->getLabel($t->{index} - 1);
+        (!defined($context->{sheetReader})) && die("No sheet context while unparsing tName token");
+        my $label = $context->{sheetReader}->{workbook}->getLabel($t->{index} - 1);
         push(@{$stack}, $label->{name});
       }
       elsif ($t->{id} == 0x04)
@@ -341,6 +341,19 @@ sub unparse($)
         {
           ...;
         }
+      }
+      elsif ($t->{id} == 0x19)
+      {
+        # tNameX - Reference to an external defined name or label
+        #printf("tNameX externIndex %d  nameIndex %d\n", $t->{externIndex}, $t->{nameIndex});
+        (!defined($context->{sheetReader})) && die("No sheetReader context while unparsing tNameX token");
+        my $ref = $context->{sheetReader}->getExternalSheetReference($t->{externIndex});
+        ($ref->{type} ne 'addin') && die("Expected tNameX reference type 'addin', got '$ref->{type}'");
+        ($t->{nameIndex} == 0) && die("Expected tNameX raw nameIndex >= 1");
+        my $nameIndex = $t->{nameIndex} - 1;  # Find the real index. The stored index is 1-based.
+        ($nameIndex >= scalar(@{$ref->{names}})) && die("tNameX cooked nameIndex $nameIndex is out of range.");
+        my $name = $ref->{names}->[$nameIndex]->{name};
+        push(@{$stack}, $name);
       }
       else
       {

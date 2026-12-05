@@ -24,6 +24,7 @@ use constant
   FORMAT        => 0x041E,
   BOUND_SHEET_8 => 0x0085,  # Called 'SHEET' by OpenOffice, 'BoundSheet8' by MS
   SUP_BOOK      => 0x01AE,  # Called 'EXTERNALBOOK' by OpenOffice, 'SupBook' by MS
+  EXTERN_NAME   => 0x0023,  # Called 'EXTERNALNAME' by OpenOffice, 'ExternName' by MS
   EXTERN_SHEET  => 0x0017,
   LBL           => 0x0018,  # Called 'DEFINEDNAME' by OpenOffice, 'Lbl' by MS
   SST           => 0x00FC,
@@ -38,7 +39,7 @@ use constant
   XF_EXT        => 0x087D,
   DXF           => 0x088D,
 
-  # Worksheet header
+  # Worksheet prologue
   AUTO_FILTER        => 0x009E,
   AUTO_FILTER_12     => 0x087E,
   AUTO_FILTER_INFO   => 0x009D,
@@ -51,6 +52,7 @@ use constant
 
   # Worksheet body
   UNCALCED       => 0x005E,
+  DB_CELL        => 0x00D7,
   ROW            => 0x0208,
   BLANK          => 0x0201,
   NUMBER         => 0x0203,
@@ -66,6 +68,10 @@ use constant
   SHARED_FORMULA => 0x04BC,  # Called 'SHAREDFMLA' by OpenOffice, 'ShrFmla' by MS
   ARRAY          => 0x0221,
   TABLE          => 0x0236,  # Called 'DATATABLE' by OpenOffice, 'Table' by MS
+
+  # Worksheet epilogue
+  D_VAL          => 0x01B2,
+  DV             => 0x01BE,
 
   # General
   CONTINUE       => 0x003C,

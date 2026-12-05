@@ -653,6 +653,31 @@ sub decodeSupBook($)
   return $supBook;
 }
 
+sub decodeExternName($$)
+{
+  my ($bytes, $version) = @_;
+
+  my $decoder = StructDecoder->new($bytes);
+
+  my $name = {};
+  $name->{flags} = $decoder->decodeField('u16');
+
+  if ($name->{flags} & 0xFFFE)
+  {
+    # Must be OLE/DDE
+    ...;
+  }
+  else
+  {
+    $name->{index} = $decoder->decodeField('u32');
+    $name->{name} = ($version <= Spreadsheet::Nifty::XLS::BOF_VERSION_BIFF5) ? decodeLen8AnsiString($decoder) : decodeShortXLUnicodeString($decoder);
+    my $extraSize = $decoder->decodeField('u16');
+    $name->{extra} = $decoder->getBytes($extraSize);
+  }
+
+  return $name;
+}
+
 # This is split up from the BIFF8 version because they encode different things.
 # In BIFF5, this encodes a single external reference, and the record is
 #  repeated as needed.

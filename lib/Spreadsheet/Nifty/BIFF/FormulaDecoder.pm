@@ -374,6 +374,11 @@ sub decode($$)
           ...;
         }
       }
+      elsif ($id == 0x1C)
+      {
+        # tErr
+        $token->{value} = $decoder->decodeField('u8');
+      }
       elsif ($id == 0x1D)
       {
         # tBool
@@ -447,9 +452,30 @@ sub decode($$)
         # tArea3d - Reference to a cell range on a different sheet
         $token->{ref} = $self->decodeAreaRef3d($decoder);
       }
+      elsif ($id == 0x19)
+      {
+        # tNameX - Reference to an external defined name/label
+        if ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V5)
+        {
+          $token->{externIndex} = $decoder->decodeField('u16');  # TODO: Subtract 1?
+          $decoder->getBytes(8);
+          $token->{nameIndex} = $decoder->decodeField('u16');
+          $decoder->getBytes(12);
+        }
+        elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V8)
+        {
+          $token->{externIndex} = $decoder->decodeField('u16');
+          $token->{nameIndex} = $decoder->decodeField('u16');  # MS documents this field as u32, but its value can never exceed that of u16
+          $decoder->getBytes(2);
+        }
+        else
+        {
+          ...;
+        }
+      }
       else
       {
-        ...;
+        die(sprintf("Classified token with id 0x%02X (byte 0x%02X) unimplemented", $id, $type));
       }
     }
 
