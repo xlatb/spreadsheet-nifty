@@ -439,7 +439,15 @@ sub decodeIndex($$)
     ...;
   }
 
-  # NOTE: In a blank sheet, we can have minRow == maxRow == 0
+  # Sanity check the row counts
+  if (($index->{minRow} > $index->{maxRow}) ||
+      ($index->{minRow} > Spreadsheet::Nifty::XLS::MAX_ROW_COUNT) ||
+      ($index->{maxRow} > Spreadsheet::Nifty::XLS::MAX_ROW_COUNT))
+  {
+    return undef;  # Doesn't seem like a trustworthy Index record.
+  }
+
+  # NOTE: In a blank sheet, it is valid to have minRow == maxRow == 0
   my $rowCount = $index->{maxRow} - $index->{minRow};  # NOTE: maxRow is actually the first unused trailing row
   #my $blockCount = int(($rowCount - 1) / 32) + 1;  # 32 rows per row block
   my $blockCount = ($rowCount + (Spreadsheet::Nifty::XLS::ROW_BLOCK_SIZE - 1)) >> Spreadsheet::Nifty::XLS::ROW_BLOCK_SHIFT;
