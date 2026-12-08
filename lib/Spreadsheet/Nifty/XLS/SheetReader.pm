@@ -287,6 +287,7 @@ sub readRowBlockInfo($)
   # Try to read DBCell record for this block
   my $dbcellOffset = $index->{dbcellOffsets}->[$blockIndex];
   ($self->{debug}) && printf("readRowBlockInfo(): blockIndex: %d dbcellOffset: %d\n", $blockIndex, $dbcellOffset);
+  ($dbcellOffset == 0) && return undef;  # Index claims there is no DBCell for this block (i.e. all covered rows are empty)
   $self->{biff}->seek($dbcellOffset);
   my $rec = $self->{biff}->readRecord();
   (!defined($rec)) && return undef;  # End of records
@@ -422,7 +423,7 @@ sub findRowViaIndex($)
 
   my $blockInfo = $self->readRowBlockInfo($indices->{blockIndex});
   (!defined($blockInfo)) && return undef;  # Couldn't get row block info
-  ($self->{debug}) && printf("Block info for row %d: %s\n", $rowIndex, main::Dumper($blockInfo));
+  ($self->{debug}) && printf("Block info for row %d: %s\n", $rowIndex, Dumper($blockInfo));
 
   $self->markMissingRowsInRowBlock($indices, $blockInfo);
 
@@ -595,7 +596,7 @@ sub findRowFirstCellViaIndex($)
 
   my $blockInfo = $self->readRowBlockInfo($indices->{blockIndex});
   (!defined($blockInfo)) && return undef;  # Couldn't get row block info
-  ($self->{debug}) && printf("Block info for row %d: %s\n", $rowIndex, main::Dumper($blockInfo));
+  ($self->{debug}) && printf("Block info for row %d: %s\n", $rowIndex, Dumper($blockInfo));
 
   $self->markMissingRowsInRowBlock($indices, $blockInfo);
 
@@ -805,7 +806,7 @@ sub readRowCells($)
   $self->{biff}->seek($offset);
   while (defined(my $rec = $self->{biff}->readRecord()))
   {
-    ($self->{debug}) && print main::Dumper('REC', $rec);
+    ($self->{debug}) && print Dumper('REC', $rec);
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::UNCALCED) && next;  # These can appear before cells holding formulas. We ignore them.
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF) && last;  # Hit EOF record (end of substream)
 
@@ -833,19 +834,19 @@ sub readRowCells($)
           $self->recordSharedFormula($shared);
         }
 
-        ($self->{debug}) && print main::Dumper('EXTRA', $extra);
+        ($self->{debug}) && print Dumper('EXTRA', $extra);
       }
 
       # If the result of the formula is a string, it is followed by a String record
       my $string = $self->{biff}->readRecordIfType(Spreadsheet::Nifty::XLS::RecordTypes::STRING);
       if (defined($string))
       {
-        ($self->{debug}) && print main::Dumper('STRING', $string);
+        ($self->{debug}) && print Dumper('STRING', $string);
         $cell->{string} = Spreadsheet::Nifty::XLS::Decode::decodeString($string->{payload}, $self->getBofVersion());
       }
     }
 
-    ($self->{debug}) && print main::Dumper('CELL', $cell);
+    ($self->{debug}) && print Dumper('CELL', $cell);
 
     if ($cell->{row} > $rowIndex)
     {
@@ -900,7 +901,7 @@ sub recordSharedFormula($)
   my $formula = $self->{formulaDecoder}->decode($shared->{formula}->{tokenStream}, $shared->{formula}->{extra});
   $self->{sharedFormulas}->{$key} = $formula;
 
-  #print main::Dumper('recordSharedFormula', $shared, $formula);
+  #print Dumper('recordSharedFormula', $shared, $formula);
 
   return;
 }
@@ -911,7 +912,7 @@ sub getSharedFormula($$)
   my ($col, $row) = @_;
 
   my $key = sprintf("%d:%d", $col, $row);
-  #print main::Dumper('getSharedFormula', $col, $row, $key, $self->{sharedFormulas});
+  #print Dumper('getSharedFormula', $col, $row, $key, $self->{sharedFormulas});
   return $self->{sharedFormulas}->{$key};
 }
 

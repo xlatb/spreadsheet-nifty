@@ -451,7 +451,20 @@ sub decodeIndex($$)
   my $rowCount = $index->{maxRow} - $index->{minRow};  # NOTE: maxRow is actually the first unused trailing row
   #my $blockCount = int(($rowCount - 1) / 32) + 1;  # 32 rows per row block
   my $blockCount = ($rowCount + (Spreadsheet::Nifty::XLS::ROW_BLOCK_SIZE - 1)) >> Spreadsheet::Nifty::XLS::ROW_BLOCK_SHIFT;
-  ($decoder->bytesLeft() >= ($blockCount * 4)) || die("decodeIndex: Expected array of at least ${blockCount} elements");
+
+  # The array at the end should cover at least the entire block count.
+  # In the wild, there are files that have an index variant where the row
+  #  blocks always start at row zero regardless of the Index record's minRow.
+  #  For this reason, we accept arrays that are larger than expected. See
+  #  SheetReader->checkIndex().
+  # There is also an uncommon variant where each row block covers 32 rows
+  #  that contain data, ignoring any interspersed blank rows. These have
+  #  a shorter array than expected. The index is far less useful in this
+  #  case, so we just reject it.
+  if ($decoder->bytesLeft() < ($blockCount * 4))
+  {
+    return undef;  # Array was shorter than expected, so reject the Index
+  }
 
   #$index->{dbcellOffsets} = $decoder->decodeArray('u32', $decoder->bytesLeft() >> 2);
   $index->{dbcellOffsets} = $decoder->decodeArray('u32', $blockCount);
