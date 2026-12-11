@@ -181,10 +181,17 @@ sub decodeCol($)
   my $col = {};
 
   # Grab integer attributes
-  for my $a (qw(min max customWidth bestFit style hidden outlineLevel collapsed))
+  for my $a (qw(min max style outlineLevel))
   {
     my $v = $node->getAttribute($a);
     $col->{$a} = defined($v) ? int($v) : undef;
+  }
+
+  # Grab boolean attributes
+  for my $a (qw(collapsed customWidth bestFit hidden))
+  {
+    my $v = $node->getAttribute($a);
+    $col->{$a} = defined($v) ? $class->decodeBool($v) : undef;
   }
 
   my $width = $node->getAttribute('width');
@@ -289,7 +296,7 @@ sub decodeDataValidation($)
   # Grab boolean attributes
   for my $f (qw(allowBlank showDropDown showInputMessage showErrorMessage))
   {
-    $dataValidation->{$f} = int($node->getAttribute($f) // 0);
+    $dataValidation->{$f} = $class->decodeBool($node->getAttribute($f) // 0);
   }
 
   # Grab generic string attributes
