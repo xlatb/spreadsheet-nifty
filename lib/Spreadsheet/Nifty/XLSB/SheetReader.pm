@@ -56,13 +56,13 @@ sub open()
 
   # Read initial records
   ($self->{debug}) && printf("SheetReader read initial records\n");
-  $self->readInitial();
+  $self->readPrologue();
 
   return;
 }
 
 # Read initial records up until sheet data begins, and records the first row header.
-sub readInitial()
+sub readPrologue()
 {
   my $self = shift();
 
@@ -72,24 +72,24 @@ sub readInitial()
   # Read records up until 'BrtBeginSheetData'
   while (my $rec = $self->{records}->read())
   {
-    ($self->{debug}) && printf("SheetReader readInitial(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
+    ($self->{debug}) && printf("SheetReader readPrologue(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
     ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
 
-    if ($rec->{name} eq 'BrtWsProp')
+    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::WS_PROP)
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $wsprop = $decoder->decodeHash(['flags:u24', 'brtcolorTab:bytes[8]', 'rwSync:bytes[4]', 'colSync:bytes[4]', 'strName:XLWideString']);
       $self->{props} = $wsprop;
       ($self->{debug}) && print main::Dumper('wsprop', $wsprop);
     }
-    elsif ($rec->{name} eq 'BrtWsDim')
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::WS_DIM)
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $wsdim = $decoder->decodeHash(['minrow:u32', 'maxrow:u32', 'mincol:u32', 'maxcol:u32']);
       $self->{dimensions} = $wsdim;
       ($self->{debug}) && print main::Dumper('wsdim', $wsdim);
     }
-    elsif ($rec->{name} eq 'BrtBeginSheetData')
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_SHEET_DATA)
     {
       $self->readRowHeader();
       return;
@@ -137,12 +137,12 @@ sub skipSheetData()
   my $self = shift();
 
   # If we already saw the end of the sheet data, seek back to it
-  if (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} eq 'BrtEndSheetData'))
+  if (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA))
   {
     my $offset = $self->{rowHeader}->{offset};
     ($self->{debug}) && printf("skipSheetData(): Cached sheet end offset: %ld\n", $offset);
     $self->seekFollowingRowByOffset($offset);
-    (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} eq 'BrtEndSheetData')) && return;  # It worked
+    (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)) && return;  # It worked
   }
 
   # If we have a binary index, use it to skip over the sheet data
@@ -151,7 +151,7 @@ sub skipSheetData()
     my $offset = $self->{binaryIndex}->getFinalOffset();
     ($self->{debug}) && printf("skipSheetData(): Binary index final offset: %ld\n", $offset);
     $self->seekFollowingRowByOffset($offset);
-    (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} eq 'BrtEndSheetData')) && return;  # It worked
+    (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)) && return;  # It worked
   }
 
   # Sequentially skip over any remaining row data
@@ -173,7 +173,7 @@ sub readProtection()
   # Read records looking for 'BrtSheetProtectionIso' or 'BrtSheetProtection'
   while (my $rec = $self->{records}->read())
   {
-    if ($rec->{name} eq 'BrtSheetProtectionIso')
+    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION_ISO)
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $protection = $decoder->decodeHash(['spinCount:u32', ':bytes[64]']);  # TODO: Flag fields
@@ -184,16 +184,16 @@ sub readProtection()
       $protection->{type} = $decoder->decodeField('XLNullableWideString');
 
       print main::Dumper($protection);
-      $self->{protection} = {type => $rec->{name}, data => $protection};
+      $self->{protection} = {type => $rec->{type}, data => $protection};
       last;
     }
-    elsif ($rec->{name} eq 'BrtSheetProtection')
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION)
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $protection = $decoder->decodeHash(['hash:u16']);  # TODO: Flag fields
       $protection->{type} = 'excel16';
 
-      $self->{protection} = {type => $rec->{name}, data => $protection};
+      $self->{protection} = {type => $rec->{type}, data => $protection};
       last;
     }
   }
@@ -219,13 +219,13 @@ sub readRowHeader()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
       last;
     }
 
@@ -360,7 +360,7 @@ sub recordSharedFormula($)
 
   my $key = sprintf("%d:%d", $shared->{minCol}, $shared->{minRow});
 
-  # TODO: eval {}?
+  # TODO: Wrap in eval {}?
   # TODO: Decode lazily from getSharedFormula?
   my $formula = $formulaDecoder->decode($shared->{formula}->{tokenStream}, $shared->{formula}->{extra});
   $self->{sharedFormulas}->{$key} = $formula;
@@ -416,13 +416,13 @@ sub readRowInternal()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
       last;
     }
     elsif (($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
@@ -505,7 +505,7 @@ sub seekRow($)
   {
     # Seek back to the beginning
     ($self->{debug}) && printf("  seekRow(): No binary index block, using rewind\n");
-    $self->readInitial();
+    $self->readPrologue();
   }
 
   (!defined($self->{rowHeader})) && die("No row header?");
@@ -534,7 +534,7 @@ sub skipRow()
 
   (!defined($self->{rowHeader})) && die("No row header?");
 
-  ($self->{rowHeader}->{type} eq 'BrtEndSheetData') && return !!0;  # No more rows
+  ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA) && return !!0;  # No more rows
 
   my $offset = $self->{records}->tell();
   while (my $rec = $self->{records}->read())
@@ -548,13 +548,13 @@ sub skipRow()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{name}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
       last;
     }
     elsif (($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
@@ -592,7 +592,7 @@ sub readRow()
 
   (!defined($self->{rowHeader})) && die("No row header?");
 
-  ($self->{rowHeader}->{type} eq 'BrtEndSheetData') && return undef;  # No more rows
+  ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA) && return undef;  # No more rows
 
   ($self->{rowIndex} > $self->{rowHeader}->{data}->{row}) && die("Unordered row headers?");
 

@@ -31,9 +31,14 @@ use constant
   XF                   => 0x002F,  # BrtXF
   STYLE                => 0x0030,  # BrtStyle
   CELL_RSTRING         => 0x003E,  # BrtCellRString
+  BEGIN_SHEET          => 0x0081,  # BrtBeginSheet
+  END_SHEET            => 0x0082,  # BrtEndSheet
   BEGIN_BUNDLE_SHS     => 0x008F,  # BrtBeginBundleShs
   END_BUNDLE_SHS       => 0x0090,  # BrtEndBundleShs
+  BEGIN_SHEET_DATA     => 0x0091,  # BrtBeginSheetData
   END_SHEET_DATA       => 0x0092,  # BrtEndSheetData
+  WS_PROP              => 0x0093,  # BrtWsProp
+  WS_DIM               => 0x0094,  # BrtWsDim
   BUNDLE_SH            => 0x009C,  # BrtBundleSh
   BEGIN_EXTERNALS      => 0x0161,  # BrtBeginExternals
   END_EXTERNALS        => 0x0162,  # BrtEndExternals
@@ -47,6 +52,7 @@ use constant
   BEGIN_COLOR_PALETTE  => 0x01D9,  # BrtBeginColorPalette
   END_COLOR_PALETTE    => 0x01DA,  # BrtEndColorPalette
   INDEXED_COLOR        => 0x01DB,  # BrtIndexedColor
+  SHEET_PROTECTION     => 0x0217,  # BrtSheetProtection
   BEGIN_INDEXED_COLORS => 0x0235,  # BrtBeginIndexedColors
   END_INDEXED_COLORS   => 0x0236,  # BrtEndIndexedColors
   BEGIN_MRU_COLORS     => 0x0239,  # BrtBeginMRUColors
@@ -66,6 +72,7 @@ use constant
   BEGIN_CELL_STYLE_XFS => 0x0272,  # BrtBeginCellStyleXFs
   END_CELL_STYLE_XFS   => 0x0273,  # BrtEndCellStyleXFs
   SUP_ADDIN            => 0x029B,  # BrtSupAddin
+  SHEET_PROTECTION_ISO => 0x02A6,  # BrtSheetProtectionIso
   ABS_PATH_15          => 0x0817,  # BrtAbsPath15
 };
 
