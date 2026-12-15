@@ -117,12 +117,10 @@ sub readSharedStrings()
   my $recs = Spreadsheet::Nifty::XLSB::RecordReader->new($reader);
   while (my $rec = $recs->read())
   {
-    #printf("REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    #($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
-
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SST_ITEM)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SST_ITEM)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $item = $decoder->decodeHash(['flags:u8', 'string:XLWideString']);  # TODO: Following fields
       push(@{$self->{sharedStrings}}, $item);
     }
@@ -166,24 +164,25 @@ sub readWorkbook()
   my $recs = Spreadsheet::Nifty::XLSB::RecordReader->new($reader);
   while (defined(my $rec = $recs->read()))
   {
-    ($self->{debug}) && printf("readWorkbook(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    ($self->{debug}) && printf("readWorkbook(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ABS_PATH_15)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ABS_PATH_15)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $path = $decoder->decodeField('XLWideString');  # Original file path
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BUNDLE_SH)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BUNDLE_SH)
     {
       # TODO: Check for record BEGIN_BUNDLE_SHS and then read contents
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $sheet = $decoder->decodeHash(['hsState:u32', 'iTabID:u32', 'strRelID:XLNullableWideString', 'strName:XLWideString']);
       (!defined($self->{workbook}->{sheets})) && do { $self->{workbook}->{sheets} = []; };
       push(@{$self->{workbook}->{sheets}}, $sheet);
       ($self->{debug}) && print main::Dumper($sheet);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_EXTERNALS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_EXTERNALS)
     {
       $self->readWorkbookExternals($recs);
     }
@@ -206,37 +205,38 @@ sub readWorkbookExternals($)
 
   while (defined(my $rec = $recs->read()))
   {
-    ($self->{debug}) && printf("readWorkbookExternals(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
+    ($self->{debug}) && printf("readWorkbookExternals(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_EXTERNALS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_EXTERNALS)
     {
       return !!1;  # All done
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_SELF)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_SELF)
     {
       my $link = {type => 'workbook-self'};
       push(@{$self->{externals}->{links}}, $link);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_SAME)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_SAME)
     {
       my $link = {type => 'sheet-self'};
       push(@{$self->{externals}->{links}}, $link);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_BOOK_SRC)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_BOOK_SRC)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $link = {type => 'external'};
       $link->{relId} = $decoder->decodeField('relID:XLNullableWideString');
       push(@{$self->{externals}->{links}}, $link);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_ADDIN)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SUP_ADDIN)
     {
       my $link = {type => 'addin', rec => $rec};
       push(@{$self->{externals}->{links}}, $link);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::EXTERN_SHEET)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::EXTERN_SHEET)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $count = $decoder->decodeField('u32');
       for (my $i = 0; $i < $count; $i++)
       {

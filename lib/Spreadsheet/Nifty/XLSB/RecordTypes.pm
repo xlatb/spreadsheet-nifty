@@ -24,6 +24,8 @@ use constant
   AC_BEGIN             => 0x0025,  # BrtACBegin
   AC_END               => 0x0026,  # BrtACEnd
   NAME                 => 0x0027,  # BrtName
+  INDEX_ROW_BLOCK      => 0x0028,  # BrtIndexRowBlock
+  INDEX_BLOCK          => 0x002A,  # BrtIndexBlock
   FONT                 => 0x002B,  # BrtFont
   FMT                  => 0x002C,  # BrtFmt
   FILL                 => 0x002D,  # BrtFill
@@ -40,6 +42,7 @@ use constant
   WS_PROP              => 0x0093,  # BrtWsProp
   WS_DIM               => 0x0094,  # BrtWsDim
   BUNDLE_SH            => 0x009C,  # BrtBundleSh
+  INDEX_PART_END       => 0x0115,  # BrtIndexPartEnd
   BEGIN_EXTERNALS      => 0x0161,  # BrtBeginExternals
   END_EXTERNALS        => 0x0162,  # BrtEndExternals
   SUP_BOOK_SRC         => 0x0163,  # BrtSupBookSrc

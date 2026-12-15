@@ -41,38 +41,39 @@ sub read($)
   my $recs = Spreadsheet::Nifty::XLSB::RecordReader->new($reader);
   while (my $rec = $recs->read())
   {
-    #printf("REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    #($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    #printf("REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    #($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FMTS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FMTS)
     {
       $self->readNumberFormats($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FONTS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FONTS)
     {
       $self->readFonts($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FILLS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_FILLS)
     {
       $self->readFills($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_BORDERS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_BORDERS)
     {
       $self->readBorders($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_CELL_STYLE_XFS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_CELL_STYLE_XFS)
     {
       $self->readCellStyles($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_STYLES)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_STYLES)
     {
       $self->readStyles($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_CELL_XFS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_CELL_XFS)
     {
       $self->readCellXfs($recs) || return !!0;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_COLOR_PALETTE)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_COLOR_PALETTE)
     {
       $self->readColorPalette($recs) || return !!0;
     }
@@ -88,16 +89,17 @@ sub readNumberFormats($)
 
   while (my $rec = $recs->read())
   {
-    #printf("REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    #($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    #printf("REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    #($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_FMTS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_FMTS)
     {
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FMT)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FMT)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $fmt = $decoder->decodeHash(['id:u16', 'string:XLWideString']);
       $self->{numberFormats}->{$fmt->{id}} = $fmt->{string};
       #use Data::Dumper; print Dumper($fmt);
@@ -116,14 +118,15 @@ sub readFonts($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_FONTS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_FONTS)
     {
       $self->{fonts} = $fonts;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FONT)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FONT)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $font = $decoder->decodeHash(['height:u16', 'flags:u16', 'weight:u16', 'supersub:u16', 'underline:u8', 'family:u8', 'charset:u8', ':u8', 'color:BrtColor', 'scheme:u8', 'name:XLWideString']);
       push(@{$fonts}, $font);
     }
@@ -141,14 +144,15 @@ sub readFills($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_FILLS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_FILLS)
     {
       $self->{fills} = $fills;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FILL)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FILL)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $fill = $decoder->decodeHash(['pattern:u32', 'fgColor:BrtColor', 'bgColor:BrtColor']);
       $fill->{gradient} = $decoder->decodeHash(['type:u32', 'angle:f64', 'fillLeft:f64', 'fillRight:f64', 'fillTop:f64', 'fillBottom:f64', 'stopCount:u32']);
       $fill->{gradient}->{stops} = $decoder->decodeArray(['color:BrtColor', 'position:f64'], $fill->{gradient}->{stopCount});
@@ -168,14 +172,15 @@ sub readBorders($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_BORDERS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_BORDERS)
     {
       $self->{borders} = $borders;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BORDER)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BORDER)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $border = $decoder->decodeHash(['flags:u8', 'top:Blxf', 'bottom:Blxf', 'left:Blxf', 'right:Blxf', 'diagonal:Blxf']);
       push(@{$borders}, $border);
     }
@@ -193,14 +198,15 @@ sub readCellStyles($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_CELL_STYLE_XFS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_CELL_STYLE_XFS)
     {
       $self->{cellStyles} = $cellStyles;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::XF)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::XF)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $xf = $decoder->decodeField('BrtXF');
       push(@{$cellStyles}, $xf);
     }
@@ -218,14 +224,15 @@ sub readStyles($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_STYLES)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_STYLES)
     {
       $self->{styles} = $styles;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::STYLE)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::STYLE)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $style = $decoder->decodeHash(['xfId:u32', 'flags:u16', 'builtin:u16', 'name:XLNullableWideString']);
       push(@{$styles}, $style);
     }
@@ -243,14 +250,15 @@ sub readCellXfs($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_CELL_XFS)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_CELL_XFS)
     {
       $self->{xfs} = $xfs;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::XF)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::XF)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $xf = $decoder->decodeField('BrtXF');
       push(@{$xfs}, $xf);
     }
@@ -270,32 +278,35 @@ sub readColorPalette($)
 
   while (my $rec = $recs->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_COLOR_PALETTE)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_COLOR_PALETTE)
     {
       $self->{palette} = $palette;
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_INDEXED_COLORS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_INDEXED_COLORS)
     {
       while (my $rec = $recs->read())
       {
-        ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_INDEXED_COLORS) && last;
+        $recType = $rec->type();
+        ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_INDEXED_COLORS) && last;
 
-        if ($rec->{type} == $rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::INDEXED_COLOR)
+        if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::INDEXED_COLOR)
         {
-          my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+          my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
           my $c = $decoder->decodeHash(['r:u8', 'g:u8', 'b:u8']);
           $palette->{indexed}->addColorRGB($c);
         }
       }
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_MRU_COLORS)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_MRU_COLORS)
     {
       while (my $rec = $recs->read())
       {
-        ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_MRU_COLORS) && last;
+        $recType = $rec->type();
+        ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_MRU_COLORS) && last;
 
-        my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+        my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
         my $color = $decoder->decodeField('BrtColor');
         push(@{$palette->{mru}}, $color);
       }

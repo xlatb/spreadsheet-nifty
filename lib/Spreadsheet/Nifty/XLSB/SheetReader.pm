@@ -72,24 +72,25 @@ sub readPrologue()
   # Read records up until 'BrtBeginSheetData'
   while (my $rec = $self->{records}->read())
   {
-    ($self->{debug}) && printf("SheetReader readPrologue(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    ($self->{debug}) && printf("SheetReader readPrologue(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::WS_PROP)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::WS_PROP)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $wsprop = $decoder->decodeHash(['flags:u24', 'brtcolorTab:bytes[8]', 'rwSync:bytes[4]', 'colSync:bytes[4]', 'strName:XLWideString']);
       $self->{props} = $wsprop;
       ($self->{debug}) && print main::Dumper('wsprop', $wsprop);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::WS_DIM)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::WS_DIM)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $wsdim = $decoder->decodeHash(['minrow:u32', 'maxrow:u32', 'mincol:u32', 'maxcol:u32']);
       $self->{dimensions} = $wsdim;
       ($self->{debug}) && print main::Dumper('wsdim', $wsdim);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_SHEET_DATA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_SHEET_DATA)
     {
       $self->readRowHeader();
       return;
@@ -173,9 +174,10 @@ sub readProtection()
   # Read records looking for 'BrtSheetProtectionIso' or 'BrtSheetProtection'
   while (my $rec = $self->{records}->read())
   {
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION_ISO)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION_ISO)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $protection = $decoder->decodeHash(['spinCount:u32', ':bytes[64]']);  # TODO: Flag fields
       my $hashLength = $decoder->decodeField('u32');
       $protection->{hash} = $decoder->getBytes($hashLength);
@@ -184,16 +186,16 @@ sub readProtection()
       $protection->{type} = $decoder->decodeField('XLNullableWideString');
 
       print main::Dumper($protection);
-      $self->{protection} = {type => $rec->{type}, data => $protection};
+      $self->{protection} = {type => $rec->type(), data => $protection};
       last;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $protection = $decoder->decodeHash(['hash:u16']);  # TODO: Flag fields
       $protection->{type} = 'excel16';
 
-      $self->{protection} = {type => $rec->{type}, data => $protection};
+      $self->{protection} = {type => $rec->type(), data => $protection};
       last;
     }
   }
@@ -209,27 +211,25 @@ sub readRowHeader()
   my $rowHdr;
   my $row = [];
 
-  my $offset = $self->{records}->tell();
   while (my $rec = $self->{records}->read())
   {
-    ($self->{debug}) && printf("SheetReader readRowHeader(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    ($self->{debug}) && printf("SheetReader readRowHeader(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
     }
-
-    $offset = $self->{records}->tell();
   }
 
   return;
@@ -241,41 +241,42 @@ sub decodeCell($)
   my $self = shift();
   my ($rec) = @_;
 
-  my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+  my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
   my $cell;
 
-  if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_BLANK)
+  my $recType = $rec->type();
+  if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_BLANK)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_NULL;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_BOOL)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_BOOL)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:u8']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_BOOL;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ERROR)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ERROR)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:u8']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_ERR;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ST)  # String by value
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ST)  # String by value
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:XLWideString']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_STR;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_RSTRING)  # Rich string
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_RSTRING)  # Rich string
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'flags2:u8', 'value:XLWideString']);  # TODO: More fields
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_STR;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_REAL)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_REAL)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:f64']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_NUM;
     #printf("  Real: %g\n", $cell->{value});
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ISST)  # String via reference to shared string table
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_ISST)  # String via reference to shared string table
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:u32']);
     my $str = $self->{workbook}->{sharedStrings}->[$cell->{value}]->{string};
@@ -283,30 +284,30 @@ sub decodeCell($)
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_STR;
     $cell->{value}    = $str;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_RK)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::CELL_RK)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8']);
     my $value = Spreadsheet::Nifty::Utils->translateRk($decoder->decodeField('u32'));
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_NUM;
     $cell->{value} = $value;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_BOOL)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_BOOL)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:u8', 'flags2:u16', 'formula:ParsedFormula']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_BOOL;
     #print main::Dumper($cell, unpack('H*', $cell->{formula}->{tokenStream}));
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_ERROR)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_ERROR)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:u8', 'flags2:u16', 'formula:ParsedFormula']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_ERR;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_NUM)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_NUM)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:f64', 'flags2:u16', 'formula:ParsedFormula']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_NUM;
   }
-  elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_STRING)
+  elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FMLA_STRING)
   {
     $cell = $decoder->decodeHash(['column:u32', 'iStyleRef:u24', 'flags:u8', 'value:XLWideString', 'flags2:u16', 'formula:ParsedFormula']);
     $cell->{dataType} = Spreadsheet::Nifty::TYPE_STR;
@@ -314,7 +315,7 @@ sub decodeCell($)
 
   (!defined($cell)) && return undef;
 
-  $cell->{type} = $rec->{type};
+  $cell->{type} = $recType;
   
   return $cell;
 }
@@ -330,20 +331,21 @@ sub skipCompatibilityContainer($)
     my $rec = $self->{records}->read();
     (!defined($rec)) && last;  # No more records
 
-    ($self->{debug}) && printf("SheetReader skipCompatibilityContainer(): REC type %d  size %d  name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
+    ($self->{debug}) && printf("SheetReader skipCompatibilityContainer(): REC type %d  size %d  name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
 
-    if (($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
-        ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
+    my $recType = $rec->type();
+    if (($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
+        ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
     {
       # Nested container
       $self->skipCompatibilityContainer($rec);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_END)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_END)
     {
       ($begin->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) || die("Unexpected BrtFRTEnd record");
       return !!1;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::AC_END)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_END)
     {
       ($begin->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN) || die("Unexpected BrtACEnd record");
       return !!1;
@@ -405,44 +407,44 @@ sub readRowInternal()
 
   while (1)
   {
-    my $offset = $self->{records}->tell();
     my $rec = $self->{records}->read();
     (!defined($rec)) && last;  # No more records
 
-    ($self->{debug}) && printf("SheetReader readRowInternal(): offset %ld  REC type %d  size %d  name %s\n", $offset, $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    ($self->{debug}) && printf("SheetReader readRowInternal(): offset %ld  REC type %d  size %d  name %s\n", $rec->offset(), $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
     }
-    elsif (($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
-           ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
+    elsif (($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
+           ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
     {
       # Future record or alternate content container
       $self->skipCompatibilityContainer($rec);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHR_FMLA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHR_FMLA)
     {
       # Non-array shared formula
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $shared = $decoder->decodeHash(['minRow:u32', 'maxRow:u32', 'minCol:u32', 'maxCol:u32', 'formula:ParsedFormula']);
       $shared->{isArray} = !!0;
       $self->recordSharedFormula($shared);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ARR_FMLA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ARR_FMLA)
     {
       # Array shared formula
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $shared = $decoder->decodeHash(['minRow:u32', 'maxRow:u32', 'minCol:u32', 'maxCol:u32', 'flags:u8', 'formula:ParsedFormula']);
       $shared->{isArray} = !!0;
       $self->recordSharedFormula($shared);
@@ -536,51 +538,49 @@ sub skipRow()
 
   ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA) && return !!0;  # No more rows
 
-  my $offset = $self->{records}->tell();
   while (my $rec = $self->{records}->read())
   {
     (!defined($rec)) && last;  # No more records
 
-    ($self->{debug}) && printf("SheetReader skipRow(): REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
-    ($self->{debug}) && ($rec->{size}) && printf("  data: %s\n", unpack('H*', $rec->{data}));
+    ($self->{debug}) && printf("SheetReader skipRow(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
 
-    if ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ROW_HDR)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset, data => $rowHdr};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
-      $self->{rowHeader} = {type => $rec->{type}, offset => $offset};
+      $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
     }
-    elsif (($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
-           ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
+    elsif (($recType == Spreadsheet::Nifty::XLSB::RecordTypes::FRT_BEGIN) ||
+           ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN))
     {
       # Future record or alternate content container
       $self->skipCompatibilityContainer($rec);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::SHR_FMLA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHR_FMLA)
     {
       # Non-array shared formula
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $shared = $decoder->decodeHash(['minRow:u32', 'maxRow:u32', 'minCol:u32', 'maxCol:u32', 'formula:ParsedFormula']);
       $shared->{isArray} = !!0;
       $self->recordSharedFormula($shared);
     }
-    elsif ($rec->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::ARR_FMLA)
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::ARR_FMLA)
     {
       # Array shared formula
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $shared = $decoder->decodeHash(['minRow:u32', 'maxRow:u32', 'minCol:u32', 'maxCol:u32', 'flags:u8', 'formula:ParsedFormula']);
       $shared->{isArray} = !!0;
       $self->recordSharedFormula($shared);
     }
-
-    $offset = $self->{records}->tell();
   }
 
   return !!1;

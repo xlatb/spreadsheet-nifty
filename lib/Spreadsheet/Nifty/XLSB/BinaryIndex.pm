@@ -46,13 +46,14 @@ sub read($)
   my $recs = Spreadsheet::Nifty::XLSB::RecordReader->new($member);
   while (my $rec = $recs->read())
   {
-    #printf("REC type %d size %d name %s\n", $rec->{type}, $rec->{size}, $rec->{name} // '?');
+    #printf("REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
 
-    if ($rec->{name} eq 'BrtIndexBlock')
+    my $type = $rec->type();
+    if ($type == Spreadsheet::Nifty::XLSB::RecordTypes::INDEX_BLOCK)
     {
       defined($block) && die('Saw two BrtIndexBlock records in a row');
 
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $brtIndexBlock = $decoder->decodeHash(['minRow:u32', 'nextRow:u32']);
       $brtIndexBlock->{count} = $brtIndexBlock->{nextRow} - $brtIndexBlock->{minRow};
       ($brtIndexBlock->{count} > BI_MAX_ROWS_PER_BLOCK) && die('BrtIndexBlock has row count above maximum');
@@ -60,9 +61,9 @@ sub read($)
 
       $block = $brtIndexBlock;
     }
-    elsif ($rec->{name} eq 'BrtIndexRowBlock')
+    elsif ($type == Spreadsheet::Nifty::XLSB::RecordTypes::INDEX_ROW_BLOCK)
     {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->{data});
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $brtIndexRowBlock = $decoder->decodeHash(['rowMask:u32', 'offset:u64']);
 
       # Read column span masks for each row
@@ -104,7 +105,7 @@ sub read($)
       push(@{$self->{blocks}}, $block);
       $block = undef;
     }
-    elsif ($rec->{name} eq 'BrtIndexPartEnd')
+    elsif ($rec->type() == Spreadsheet::Nifty::XLSB::RecordTypes::INDEX_PART_END)
     {
       last;
     }
