@@ -82,6 +82,7 @@ sub unparseArrayLiteralElement($)
   ...;
 }
 
+# Context should be {sheetReader, row, col}
 sub unparse($)
 {
   my $self = shift();
@@ -199,8 +200,7 @@ sub unparse($)
 
         (($function->{minArgs} < 0) || ($function->{minArgs} != $function->{maxArgs})) && die(sprintf("Function '%s' encoded without arg count", $function->{name}));
         my $argCount = $function->{minArgs};
-
-        my $args = [ splice(@{$stack}, -$argCount) ];
+        my $args = ($argCount > 0) ? [ splice(@{$stack}, -$argCount) ] : [];
 
         my $str = $function->{name} . '(' . join(',', @{$args}) . ')';
         push(@{$stack}, $str);
@@ -208,12 +208,14 @@ sub unparse($)
       elsif ($t->{id} == 0x02)
       {
         # tFuncVar - Function call with variable number of args
+        my $argCount = $t->{func}->{argCount};
+        my $args = ($argCount > 0) ? [ splice(@{$stack}, -$argCount) ] : [];
+
         if ($t->{func}->{func} == 0xFF)
         {
           # Special case for user-defined or future function? First arg is tName with name of the function.
-          my $args = [ splice(@{$stack}, -$t->{func}->{argCount}) ];
           my $name = shift(@{$args});
-          $name =~ s#^_xlfn\.##;  # Remove future function prefix
+          $name =~ s#^_xlfn\.(?:_xlws\.)?##;  # Remove future function prefix
           my $str = $name . '(' . join(',', @{$args}) . ')';
           push(@{$stack}, $str);
         }
@@ -224,7 +226,6 @@ sub unparse($)
           (!defined($function)) && die(sprintf("Unknown function 0x%02X", $t->{func}->{func}));
           # TODO: Check arg count vs function maxArgs
 
-          my $args = ($t->{func}->{argCount}) ? [ splice(@{$stack}, -$t->{func}->{argCount}) ] : [];
           my $str = $function->{name} . '(' . join(',', @{$args}) . ')';
           push(@{$stack}, $str);
         }
@@ -234,7 +235,7 @@ sub unparse($)
         # tName - Reference to a defined name/label
         #printf("tName index %d\n", $t->{index});
         (!defined($context->{sheetReader})) && die("No sheet context while unparsing tName token");
-        my $label = $context->{sheetReader}->{workbook}->getLabel($t->{index} - 1);
+        my $label = $context->{sheetReader}->{workbook}->getLabel($t->{index});
         push(@{$stack}, $label->{name});
       }
       elsif ($t->{id} == 0x04)
@@ -404,6 +405,21 @@ sub unparse($)
   ($stackLength != 1) && die("unparseTokens(): Expected stack length 1, got $stackLength");
 
   return $stack->[0];
+}
+
+sub dump(;$)
+{
+  my $self = shift();
+  my ($io) = @_;
+
+  $io //= \*STDOUT;
+
+  $io->printf("Formula with %d token(s):\n", scalar(@{$self->{tokens}}));
+
+  for my $t (@{$self->{tokens}})
+  {
+    Spreadsheet::Nifty::BIFF::FormulaTokens::dumpToken($io, $t);
+  }
 }
 
 1;

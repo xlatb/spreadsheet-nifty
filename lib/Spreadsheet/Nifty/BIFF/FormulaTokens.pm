@@ -142,7 +142,7 @@ sub tokenInfo($)
   my $id    = ($type & TOKEN_MASK_ID);
 
   my $list = ($class == TOKEN_CLASS_BASIC) ? $basicTokens : $classifiedTokens;
-  for my $t (@{$list})
+  for my $t (@{$list})  # TODO: A map of id -> token would be smart
   {
     ($t->{id} == $id) && return $t;
   }
@@ -166,9 +166,9 @@ sub tokenTypeToId($)
   return $id;
 }
 
-sub dumpToken($)
+sub dumpToken($$)
 {
-  my ($token) = @_;
+  my ($io, $token) = @_;
 
   my $class = ($token->{type} & TOKEN_MASK_CLASS) >> TOKEN_SHIFT_CLASS;
   my $id    = ($token->{type} & TOKEN_MASK_ID);
@@ -176,7 +176,7 @@ sub dumpToken($)
   my $info = tokenInfo($token->{type});
   my $name = defined($info) ? $info->{name} : '?';
 
-  printf("Token 0x%02X class %d id 0x%02X name '%s'\n", $token->{type}, $class, $id, $name);
+  $io->printf("Token 0x%02X class %d id 0x%02X name '%s'\n", $token->{type}, $class, $id, $name);
 
   return;
 }

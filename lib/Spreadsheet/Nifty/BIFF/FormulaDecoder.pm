@@ -583,13 +583,17 @@ sub decode($$)
         # tName
         if ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V5)
         {
-          $token->{index} = $decoder->decodeField('u16');
+          $token->{index} = $decoder->decodeField('u16') - 1;  # Index is stored from 1
           $decoder->getBytes(12);  # Trailing padding
         }
         elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V8)
         {
-          $token->{index} = $decoder->decodeField('u16');
+          $token->{index} = $decoder->decodeField('u16') - 1;  # Index is stored from 1
           $decoder->getBytes(2);  # Trailing padding
+        }
+        elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V12)
+        {
+          $token->{index} = $decoder->decodeField('u32') - 1;  # Index is stored from 1
         }
         else
         {
