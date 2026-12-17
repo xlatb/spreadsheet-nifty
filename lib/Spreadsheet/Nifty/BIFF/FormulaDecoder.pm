@@ -490,16 +490,21 @@ sub decode($$)
           # tAttrSum - SUM() with one parameter
           $decoder->getBytes(2);  # Skip padding
         }
-        elsif ($flags == 0x020)
+        elsif (($flags == 0x20) || ($flags == 0x21))
         {
           # tAttrAssign - Assignment within macro sheet?
           $decoder->getBytes(2);  # Skip padding
         }
-        elsif (($flags == 0x040) || ($flags == 0x41))
+        elsif (($flags == 0x40) || ($flags == 0x41))
         {
           # tAttrSpace & tAttrSpaceVolatile - Whitespace
           #printf("  tAttrSpace or tAttrSpaceVolatile\n");
           $token->{attr}->{space} = $decoder->decodeHash(['type:u8', 'count:u8']);
+        }
+        elsif ($flags == 0x80)
+        {
+          # tAttrIfError
+          $token->{attr}->{offset} = $decoder->decodeField('u16');
         }
         else
         {
@@ -556,10 +561,10 @@ sub decode($$)
         elsif ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V12)
         {
           $decoder->getBytes(14);  # Ignored padding bytes
-          $token->{colCount} = $extraDecoder->decodeField('u32');
-          ($token->{colCount} == 0) && die("Array literal with zero columns");
           $token->{rowCount} = $extraDecoder->decodeField('u32');
           ($token->{rowCount} == 0) && die("Array literal with zero rows");
+          $token->{colCount} = $extraDecoder->decodeField('u32');
+          ($token->{colCount} == 0) && die("Array literal with zero columns");
           $token->{array} = $self->decodeArrayLiteralBiff12($extraDecoder, $token->{rowCount}, $token->{colCount});
         }
         else
