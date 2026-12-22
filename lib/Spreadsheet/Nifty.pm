@@ -2,8 +2,11 @@
 use warnings;
 use strict;
 
+use Spreadsheet::Nifty::DataValidation;
+
 package Spreadsheet::Nifty;
 
+# Data types
 use constant
 {
   TYPE_NULL => 0x0,

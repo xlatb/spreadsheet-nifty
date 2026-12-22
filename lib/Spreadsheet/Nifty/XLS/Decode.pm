@@ -370,7 +370,8 @@ sub decodeLbl($$)
   my $decoder = StructDecoder->new($bytes);
   $decoder->registerType('string', ($version <= Spreadsheet::Nifty::XLS::BOF_VERSION_BIFF5) ? \&decodeNoLenAnsiString : \&decodeNoLenXLUnicodeString);
 
-  my $lbl = $decoder->decodeHash(['flags:u16', 'chKey:u8', 'nameLength:u8', 'formulaSize:u16', ':bytes[2]', 'sheetIndex:u16', 'menuLength:u8', 'descLength:u8', 'helpLength:u8', 'statusLength:u8', 'name:string[nameLength]', 'formula:bytes[formulaSize]']);
+  my $lbl = $decoder->decodeHash(['flags:u16', 'chKey:u8', 'nameLength:u8', 'formulaSize:u16', ':bytes[2]', 'sheetIndex:u16', 'menuLength:u8', 'descLength:u8', 'helpLength:u8', 'statusLength:u8', 'name:string[nameLength]']);
+  $lbl->{formula}->{tokenStream} = $decoder->getBytes($lbl->{formulaSize});
 
   # NOTE: We skip these fields entirely if the length is zero, because
   #  decodeNoLenXLUnicodeString would still read a flags byte otherwise.
@@ -923,6 +924,49 @@ sub decodeString($$)
   #  my $string = $decoder->decodeField('string');
   my $string = (($version == Spreadsheet::Nifty::XLS::BOF_VERSION_BIFF8) ? \&decodeXLUnicodeString : \&decodeLen16AnsiString)->($decoder);
   return $string;
+}
+
+# This record introduces the data validity table. It should be followed by the
+#  given number of DV records.
+# NOTE: Did not exist before BIFF8.
+sub decodeDVal($)
+{
+  my ($bytes) = @_;
+
+  my $decoder = StructDecoder->new($bytes);
+
+  my $dval = $decoder->decodeHash(['flags:u16', 'promptX:u32', 'promptY:u32', 'objId:u32', 'dvCount:u32']);
+  return $dval;
+}
+
+# This record holds a single data validation
+# NOTE: Did not exist before BIFF8.
+sub decodeDv($)
+{
+  my ($bytes) = @_;
+
+  my $decoder = StructDecoder->new($bytes);
+  $decoder->registerType('XLUnicodeString', \&decodeXLUnicodeString);
+
+  my $dv = $decoder->decodeHash(['flags:u32', 'promptTitle:XLUnicodeString', 'errorTitle:XLUnicodeString', 'promptText:XLUnicodeString', 'errorText:XLUnicodeString']);
+
+  my $formula1Size = $decoder->decodeField('u16');
+  $decoder->getBytes(2);
+  $dv->{formula1}->{tokenStream} = $decoder->getBytes($formula1Size);
+
+  my $formula2Size = $decoder->decodeField('u16');
+  $decoder->getBytes(2);
+  $dv->{formula2}->{tokenStream} = $decoder->getBytes($formula2Size);
+
+  my $rangeCount = $decoder->decodeField('u16');
+  $dv->{refs} = [];
+  for (my $i = 0; $i < $rangeCount; $i++)
+  {
+    my $range = $decoder->decodeHash(['minRow:u16', 'maxRow:u16', 'minCol:u16', 'maxCol:u16']);;
+    push(@{$dv->{refs}}, $range);
+  }
+
+  return $dv;
 }
 
 1;

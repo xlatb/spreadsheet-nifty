@@ -161,12 +161,12 @@ sub getDataValidations()
   return $self->{reader}->getDataValidations();
 }
 
-sub getDataValidationsForCell($$)
+sub getDataValidationsForRowCol($$)
 {
   my $self = shift();
   my ($r, $c) = @_;
 
-  return $self->{reader}->getDataValidationsForCell($r, $c);
+  return $self->{reader}->getDataValidationsForRowCol($r, $c);
 }
 
 1;

@@ -34,6 +34,7 @@ sub new($)
   $self->{relationships} = undef;
   $self->{sharedStrings} = undef;
   $self->{styles}        = undef;
+  $self->{labels}        = [];
   $self->{externals}     = {links => [], sheets => []};
 #  $self->{worksheets}    = undef;
   
@@ -186,6 +187,20 @@ sub readWorkbook()
     {
       $self->readWorkbookExternals($recs);
     }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::NAME)
+    {
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+      my $name = $decoder->decodeHash(['flags:u32', 'key:u8', 'sheetIndex:u32', 'name:XLWideString', 'formula:ParsedFormula', 'comment:XLNullableWideString']);
+      if ((($name->{flags} & 0x0C) == 0x0C) && $decoder->bytesLeft())
+      {
+        for my $k (qw(unused1 description helpTopic unused2))
+        {
+          $name->{$k} = $decoder->decodeField('XLNullableWideString');
+        }
+      }
+      push(@{$self->{labels}}, $name);
+    }
+    # TODO: Should probably watch for AC_BEGIN and skip it like the SheetReader does.
   }
 
   # Read workbook relationships
@@ -295,6 +310,36 @@ sub getExternalSheetReference($)
   my $externalLink = $self->{externals}->{links}->[$linkId];
 
   return {externalSheet => $externalSheet, externalLink => $externalLink};
+}
+
+sub getLabel($)
+{
+  my $self = shift();
+  my ($index) = @_;
+
+  return $self->{labels}->[$index];
+}
+
+sub getLabelByNameAndWorksheet($$)
+{
+  my $self = shift();
+  my ($name, $sheetIndex) = @_;
+
+  for my $l (@{$self->{labels}})
+  {
+    ($l->{name} ne $name) && next;
+
+    if (!defined($sheetIndex))
+    {
+      (!defined($l->{sheetIndex})) && return $l;
+    }
+    else
+    {
+      ($sheetIndex == $l->{sheetIndex}) && return $l;
+    }
+  }
+
+  return undef;  # Not found
 }
 
 1;

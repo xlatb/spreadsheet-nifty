@@ -398,7 +398,7 @@ sub decode($$)
   my $decoder = StructDecoder->new($tokenBytes);
   my $extraDecoder = StructDecoder->new($extraBytes // '');
 
-  my $formula = Spreadsheet::Nifty::BIFF::Formula->new($self->{maxColCount}, $self->{maxRowCount});
+  my $formula = Spreadsheet::Nifty::BIFF::Formula->new($self->{version}, $self->{maxColCount}, $self->{maxRowCount});
 
   while ($decoder->bytesLeft())
   {

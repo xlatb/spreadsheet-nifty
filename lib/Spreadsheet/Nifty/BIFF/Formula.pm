@@ -12,10 +12,11 @@ use Spreadsheet::Nifty::BIFF::FormulaTokens;
 sub new($$)
 {
   my $class = shift();
-  my ($maxColCount, $maxRowCount) = @_;
+  my ($version, $maxColCount, $maxRowCount) = @_;
 
   my $self = {};
   $self->{tokens} = [];
+  $self->{version} = $version;
   $self->{maxColCount} = $maxColCount;
   $self->{maxRowCount} = $maxRowCount;
 
@@ -405,6 +406,113 @@ sub unparse($)
   ($stackLength != 1) && die("unparseTokens(): Expected stack length 1, got $stackLength");
 
   return $stack->[0];
+}
+
+# Reads a range of cells from a given sheet and returns them as a flat list
+#  of string values.
+# By using ->openSheet(), we get an independent reader that won't disturb
+#  the read position of the original reader.
+sub gatherCellStringsForValidationList($$$$$$)
+{
+  my $self = shift();
+  my ($file, $sheetIndex, $minRow, $maxRow, $minCol, $maxCol) = @_;
+
+  my $sheet = $file->openSheet($sheetIndex);
+  (!defined($sheet)) && return undef;  # Couldn't open sheet
+
+  $sheet->seekRow($minRow);
+
+  my $list = [];
+  for (my $r = $minRow; $r <= $maxRow; $r++)
+  {
+    my $row = $sheet->readRow();
+    (!defined($row)) && next;
+    for (my $c = $minCol; $c <= $maxCol; $c++)
+    {
+      my $cell = $row->[$c];
+      (defined($cell)) && ($cell->type() != Spreadsheet::Nifty::TYPE_NULL) && push(@{$list}, $cell->stringValue());
+    }
+  }
+
+  return $list;
+}
+
+# Attempts to retrieve the list of valid cell values from a formula.
+# If $inline is true, we handle the case of the values being packed into a
+#  single tStr token.
+# Context should be {workbook, sheetIndex}.
+sub retrieveValidationList($$)
+{
+  my $self = shift();
+  my ($inline, $context) = @_;
+
+  my $tokenCount = scalar(@{$self->{tokens}});
+
+  if ($tokenCount == 1)
+  {
+    my $tok = $self->{tokens}->[0];
+
+    if ($tok->{class} == Spreadsheet::Nifty::BIFF::FormulaTokens::TOKEN_CLASS_BASIC)
+    {
+      if ($tok->{id} == 0x17)  # tStr token
+      {
+        if ($inline)
+        {
+          # The list is packed into a single tStr token, with a delimiter between elements
+          my $delimiter = ($self->{version} == Spreadsheet::Nifty::BIFF::Constants::BIFF_V12) ? ',' : "\x00";
+          return [ split($delimiter, $tok->{str}) ];
+        }
+        else
+        {
+          # Since the inline flag was not set, we take the entire string as one
+          #  value. Not sure if this case comes up in practice. It might be
+          #  worthwhile to split anyway in case of buggy writers?
+          return [ $tok->{str} ];
+        }
+      }
+    }
+    else  # Classified token
+    {
+      if ($tok->{id} == 0x03)  # tName token
+      {
+        # The list is taken from the label's cell range
+        my $label = $context->{workbook}->getLabel($tok->{index});
+        (!defined($label->{formula})) && return undef;  # The label has no formula
+
+        my $decoder = Spreadsheet::Nifty::BIFF::FormulaDecoder->new($self->{version});
+        my $labelFormula = $decoder->decode($label->{formula}->{tokenStream}, $label->{formula}->{extraStream});
+        return $labelFormula->retrieveValidationList(!!0, $context);  # Recurse
+      }
+      elsif ($tok->{id} == 0x1B)  # tArea3D token
+      {
+        # LibreOffice favours this token.
+        # It's possible this is only written by LibreOffice and not Excel,
+        #  although it's probably possible to get here via recursion from
+        #  a tName token.
+        my $sheetRef = $context->{workbook}->getExternalSheetReference($tok->{ref}->{externIndex});
+        ($sheetRef->{externalLink}->{type} ne 'workbook-self') && return undef;  # Unhandled external reference type
+        ($sheetRef->{externalSheet}->{minSheet} != $sheetRef->{externalSheet}->{maxSheet}) && return undef;  # Cross-sheet 3D reference? Let's not...
+        return $self->gatherCellStringsForValidationList($context->{workbook}, $sheetRef->{externalSheet}->{minSheet}, $tok->{ref}->{minRow}, $tok->{ref}->{maxRow}, $tok->{ref}->{minCol}, $tok->{ref}->{maxCol});
+      }
+      elsif ($tok->{id} == 0x1A)  # tRef3d token
+      {
+        # LibreOffice favours this token for a single cell.
+        return $self->gatherCellStringsForValidationList($context->{workbook}, $tok->{ref}->{sheetIndex}, $tok->{ref}->{row}, $tok->{ref}->{row}, $tok->{ref}->{col}, $tok->{ref}->{col});
+      }
+      elsif ($tok->{id} == 0x04)  # tRef token
+      {
+        # Excel favours this token for a single cell on the same sheet.
+        return $self->gatherCellStringsForValidationList($context->{workbook}, $context->{sheetIndex}, $tok->{ref}->{row}, $tok->{ref}->{row}, $tok->{ref}->{col}, $tok->{ref}->{col});
+      }
+      elsif ($tok->{id} == 0x05)  # tArea token
+      {
+        # Excel favours this token for a range of cells on the same sheet.
+        return $self->gatherCellStringsForValidationList($context->{workbook}, $context->{sheetIndex}, $tok->{ref}->{minRow}, $tok->{ref}->{maxRow}, $tok->{ref}->{minCol}, $tok->{ref}->{maxCol});
+      }
+    }
+  }
+
+  return undef;  # Couldn't retrieve the list
 }
 
 sub dump(;$)

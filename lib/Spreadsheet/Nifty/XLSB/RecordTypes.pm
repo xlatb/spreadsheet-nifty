@@ -33,6 +33,7 @@ use constant
   XF                   => 0x002F,  # BrtXF
   STYLE                => 0x0030,  # BrtStyle
   CELL_RSTRING         => 0x003E,  # BrtCellRString
+  D_VAL                => 0x0040,  # BrtDVal
   BEGIN_SHEET          => 0x0081,  # BrtBeginSheet
   END_SHEET            => 0x0082,  # BrtEndSheet
   BEGIN_BUNDLE_SHS     => 0x008F,  # BrtBeginBundleShs
@@ -60,6 +61,8 @@ use constant
   END_INDEXED_COLORS   => 0x0236,  # BrtEndIndexedColors
   BEGIN_MRU_COLORS     => 0x0239,  # BrtBeginMRUColors
   END_MRU_COLORS       => 0x023A,  # BrtEndMRUColors
+  BEGIN_D_VALS         => 0x023D,  # BrtBeginDVals
+  END_D_VALS           => 0x023E,  # BrtEndDVals
   BEGIN_FILLS          => 0x025B,  # BrtBeginFills
   END_FILLS            => 0x025C,  # BrtEndFills
   BEGIN_FONTS          => 0x0263,  # BrtBeginFonts
@@ -76,6 +79,9 @@ use constant
   END_CELL_STYLE_XFS   => 0x0273,  # BrtEndCellStyleXFs
   SUP_ADDIN            => 0x029B,  # BrtSupAddin
   SHEET_PROTECTION_ISO => 0x02A6,  # BrtSheetProtectionIso
+  D_VAL_14             => 0x041D,  # BrtDVal14
+  BEGIN_D_VALS_14      => 0x041E,  # BrtBeginDVals14
+  END_D_VALS_14        => 0x0482,  # BrtEndDVals14
   ABS_PATH_15          => 0x0817,  # BrtAbsPath15
 };
 
@@ -205,17 +211,22 @@ my $xlsbRecordNames =
    '662' => 'BrtEndListParts',
    '667' => 'BrtSupAddin',
    '678' => 'BrtSheetProtectionIso',
+   '681' => 'BrtDValList',
   '1024' => 'BrtRwDescent',
   '1025' => 'BrtKnownFonts',
   '1045' => 'BrtWsFmtInfoEx14',
+  '1052' => 'BrtBeginIconSet14',
+  '1053' => 'BrtDVal14',
+  '1054' => 'BrtBeginDVals14',
   '1131' => 'BrtBeginStyleSheetExt14',
   '1132' => 'BrtEndStyleSheetExt14',
   '1142' => 'BrtBeginSlicerStyles',
   '1143' => 'BrtEndSlicerStyles',
+  '1154' => 'BrtEndDVals14',
   '2071' => 'BrtAbsPath15',
   '2091' => 'BrtWorkBookPr15',
   '3072' => 'BrtUid',
-  '3073' => 'brtRevisionPtr',
+  '3073' => 'BrtRevisionPtr',
   '5095' => 'BrtBeginCalcFeatures',
   '5096' => 'BrtEndCalcFeatures',
   '5097' => 'BrtCalcFeature',

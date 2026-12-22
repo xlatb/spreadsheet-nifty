@@ -4,6 +4,8 @@ use strict;
 
 package Spreadsheet::Nifty::XLSB::Record;
 
+use Spreadsheet::Nifty::XLSB::RecordTypes;
+
 # === Class methods ===
 
 sub new()

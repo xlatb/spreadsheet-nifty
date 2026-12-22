@@ -25,6 +25,9 @@ sub new()
   $self->{debug}          = $workbook->{debug};
   $self->{records}        = undef;
   $self->{rowIndex}       = 0;
+  $self->{offsets}        = {};
+  $self->{meta}           = {};
+  $self->{epilogue}       = {};
   $self->{rowHeader}      = undef;  # BrtRowHdr or BrtEndSheetData
   $self->{protection}     = undef;  # BrtSheetProtection or BrtSheetProtectionIso
   $self->{props}          = {};  # BrtWsProp
@@ -92,15 +95,177 @@ sub readPrologue()
     }
     elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_SHEET_DATA)
     {
+      $self->{offsets}->{beginSheetData} = $rec->offset();
       $self->readRowHeader();
       return;
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN)
+    {
+      $self->skipCompatibilityContainer($rec);
     }
   }
 
   return;
 }
 
+sub readEpilogue()
+{
+  my $self = shift();
+
+  # Save our original rowHeader so we can seek back when done
+  my $oldRowHeader = $self->{rowHeader};
+
+  $self->seekEpilogue();
+
+  while (my $rec = $self->{records}->read())
+  {
+    ($self->{debug}) && printf("SheetReader readPrologue(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    ($self->{debug}) && ($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
+
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION_ISO)
+    {
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+      my $protection = $decoder->decodeHash(['spinCount:u32', ':bytes[64]']);  # TODO: Flag fields
+      my $hashLength = $decoder->decodeField('u32');
+      $protection->{hash} = $decoder->getBytes($hashLength);
+      my $saltLength = $decoder->decodeField('u32');
+      $protection->{salt} = $decoder->getBytes($saltLength);
+      $protection->{type} = $decoder->decodeField('XLNullableWideString');
+
+      #print main::Dumper($protection);
+      $self->{epilogue}->{protection} = {type => $rec->type(), data => $protection};
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION)
+    {
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+      my $protection = $decoder->decodeHash(['hash:u16']);  # TODO: Flag fields
+      $protection->{type} = 'excel16';
+
+      $self->{epilogue}->{protection} = {type => $rec->type(), data => $protection};
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_D_VALS)
+    {
+      $self->readDataValidations($rec);
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_D_VALS_14)
+    {
+      $self->readDataValidations14($rec);
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET)
+    {
+      last;
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN)
+    {
+      $self->skipCompatibilityContainer($rec);
+    }
+  }
+
+  # Try to return the read position to where it was.
+  if (defined($oldRowHeader))
+  {
+    $self->seekFollowingRowByOffset($oldRowHeader->{offset});
+  }
+  else
+  {
+    $self->seekStartOfSheetData();
+  }
+
+  return;
+}
+
+sub readDataValidations($)
+{
+  my $self = shift();
+  my ($rec) = @_;
+
+  if (!defined($self->{epilogue}->{dataValidations}))
+  {
+    $self->{epilogue}->{dataValidations} = {header => undef, validations => []};
+  }
+
+  # Decode the header
+  my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+  $self->{epilogue}->{dataValidations}->{header} = Spreadsheet::Nifty::XLSB::Decode::decodeBeginDVals($decoder);
+
+  while (my $rec = $self->{records}->read())
+  {
+    #printf("SheetReader readDataValidations(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    #($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
+
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::D_VAL)
+    {
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+      my $dVal = Spreadsheet::Nifty::XLSB::Decode::decodeDVal($decoder);
+      push(@{$self->{epilogue}->{dataValidations}->{validations}}, $dVal);
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_D_VALS)
+    {
+      return !!1;
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN)
+    {
+      $self->skipCompatibilityContainer($rec);
+    }
+  }
+
+  return !!0;  # Never saw END_D_VALS?
+}
+
+# This is an updated style of data validations that can handle cross-sheet
+#  references. The original style is normally written if possible.
+sub readDataValidations14($)
+{
+  my $self = shift();
+  my ($rec) = @_;
+
+  if (!defined($self->{epilogue}->{dataValidations}))
+  {
+    $self->{epilogue}->{dataValidations} = {header => undef, validations => []};
+  }
+
+  # Decode the header
+  my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+  $self->{epilogue}->{dataValidations}->{header} = Spreadsheet::Nifty::XLSB::Decode::decodeBeginDVals14($decoder);
+
+  while (my $rec = $self->{records}->read())
+  {
+    #printf("SheetReader readDataValidations(): REC type %d size %d name %s\n", $rec->type(), $rec->size(), $rec->name() // '?');
+    #($rec->size()) && printf("  data: %s\n", unpack('H*', $rec->data()));
+
+    my $recType = $rec->type();
+    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::D_VAL_14)
+    {
+      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
+      my $dVal14 = Spreadsheet::Nifty::XLSB::Decode::decodeDVal14($decoder);
+      push(@{$self->{epilogue}->{dataValidations}->{validations}}, $dVal14);
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_D_VALS_14)
+    {
+      return !!1;
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN)
+    {
+      $self->skipCompatibilityContainer($rec);
+    }
+  }
+
+  return !!0;  # Never saw END_D_VALS_14?
+}
+
+sub readEpilogueIfNeeded()
+{
+  my $self = shift();
+
+  ($self->{meta}->{epilogueRead}) && return !!1;  # Already read it
+
+  return $self->readEpilogue();
+}
+
 # Given a byte offset, which must be the start of a record, reads up until the next row header.
+# TODO: Maybe a better name. seekRowHeaderFollowingOffset()?
 sub seekFollowingRowByOffset($)
 {
   my $self = shift();
@@ -132,17 +297,39 @@ sub readBinaryIndex()
   return !!1;
 }
 
-# Positions us past the end of the sheet data.
-sub skipSheetData()
+sub seekStartOfSheetData()
 {
   my $self = shift();
 
-  # If we already saw the end of the sheet data, seek back to it
-  if (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA))
+  # If we remember where the start was, just jump back there
+  if (defined($self->{offsets}->{beginSheetData}))
   {
-    my $offset = $self->{rowHeader}->{offset};
-    ($self->{debug}) && printf("skipSheetData(): Cached sheet end offset: %ld\n", $offset);
-    $self->seekFollowingRowByOffset($offset);
+    $self->{rowHeader} = undef;
+    $self->{records}->seek($self->{offsets}->{beginSheetData});
+
+    my $rec = $self->{records}->read();
+    if ($rec->type() == Spreadsheet::Nifty::XLSB::RecordTypes::BEGIN_SHEET_DATA)
+    {
+      $self->readRowHeader();
+      return !!1;
+    }
+  }
+
+  # Fall back to reading from the beginning of the file
+  $self->readPrologue();
+  return !!1;
+}
+
+# Positions us past the end of the sheet data.
+sub seekEpilogue()
+{
+  my $self = shift();
+
+  # If the end of sheet data position is known, just use that
+  if (defined($self->{offsets}->{endSheetData}))
+  {
+    ($self->{debug}) && printf("seekEpilogue(): Cached sheet end offset: %ld\n", $self->{offsets}->{endSheetData});
+    $self->seekFollowingRowByOffset($self->{offsets}->{endSheetData});
     (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)) && return;  # It worked
   }
 
@@ -150,60 +337,31 @@ sub skipSheetData()
   if (defined($self->{binaryIndex}))
   {
     my $offset = $self->{binaryIndex}->getFinalOffset();
-    ($self->{debug}) && printf("skipSheetData(): Binary index final offset: %ld\n", $offset);
+    ($self->{debug}) && printf("seekEpilogue(): Binary index final offset: %ld\n", $offset);
     $self->seekFollowingRowByOffset($offset);
     (defined($self->{rowHeader}) && ($self->{rowHeader}->{type} == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)) && return;  # It worked
   }
 
   # Sequentially skip over any remaining row data
-  ($self->{debug}) && printf("skipSheetData(): Cannot use index, time for sequential skip...\n");
+  ($self->{debug}) && printf("seekEpilogue(): Cannot use index, time for sequential skip...\n");
   while ($self->skipRow()) { ; }
-  ($self->{debug}) && printf("skipSheetData(): Resting place: %ld\n", $self->{records}->tell());
+  ($self->{debug}) && printf("seekEpilogue(): Resting place: %ld\n", $self->{records}->tell());
 
   return;
 }
 
-# NOTE: Resets the read position. Don't attempt to read rows after calling.
+# TODO: Rename to getProtection()?
 sub readProtection()
 {
   my $self = shift();
 
-  # Skip past sheet data
-  $self->skipSheetData();
+  $self->readEpilogueIfNeeded();
 
-  # Read records looking for 'BrtSheetProtectionIso' or 'BrtSheetProtection'
-  while (my $rec = $self->{records}->read())
-  {
-    my $recType = $rec->type();
-    if ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION_ISO)
-    {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
-      my $protection = $decoder->decodeHash(['spinCount:u32', ':bytes[64]']);  # TODO: Flag fields
-      my $hashLength = $decoder->decodeField('u32');
-      $protection->{hash} = $decoder->getBytes($hashLength);
-      my $saltLength = $decoder->decodeField('u32');
-      $protection->{salt} = $decoder->getBytes($saltLength);
-      $protection->{type} = $decoder->decodeField('XLNullableWideString');
-
-      print main::Dumper($protection);
-      $self->{protection} = {type => $rec->type(), data => $protection};
-      last;
-    }
-    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::SHEET_PROTECTION)
-    {
-      my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
-      my $protection = $decoder->decodeHash(['hash:u16']);  # TODO: Flag fields
-      $protection->{type} = 'excel16';
-
-      $self->{protection} = {type => $rec->type(), data => $protection};
-      last;
-    }
-  }
-
-  return $self->{protection}->{data};
+  return $self->{epilogue}->{protection}->{data};
 }
 
 # Reads records up until BrtRowHdr or BrtEndSheetData
+# TODO: Rename to readNextRowHeader()?
 sub readRowHeader()
 {
   my $self = shift();
@@ -221,14 +379,20 @@ sub readRowHeader()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
+      $self->{offsets}->{rows}->[$rowHdr->{row}] = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
+      $self->{offsets}->{endSheetData} = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
+    }
+    elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::AC_BEGIN)
+    {
+      $self->skipCompatibilityContainer($rec);
     }
   }
 
@@ -364,7 +528,7 @@ sub recordSharedFormula($)
 
   # TODO: Wrap in eval {}?
   # TODO: Decode lazily from getSharedFormula?
-  my $formula = $formulaDecoder->decode($shared->{formula}->{tokenStream}, $shared->{formula}->{extra});
+  my $formula = $formulaDecoder->decode($shared->{formula}->{tokenStream}, $shared->{formula}->{extraStream});
   $self->{sharedFormulas}->{$key} = $formula;
 
   #print main::Dumper('recordSharedFormula', $shared, $formula);
@@ -418,12 +582,14 @@ sub readRowInternal()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
+      $self->{offsets}->{rows}->[$rowHdr->{row}] = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
+      $self->{offsets}->{endSheetData} = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
     }
@@ -497,6 +663,12 @@ sub seekRow($)
     # Target row is ahead of us and "close", so don't bother with binary index
     ($self->{debug}) && printf("  seekRow(): Target row is ahead and close\n");
   }
+  elsif (defined($self->{offsets}->{rows}->[$rowIndex]))
+  {
+    # We already encountered this row and know its offset
+    ($self->{debug}) && printf("  seekRow(): Target row offset is cached\n");
+    $self->seekFollowingRowByOffset($self->{offsets}->{rows}->[$rowIndex]);
+  }
   elsif (defined($self->{binaryIndex}) && defined(my $block = $self->{binaryIndex}->getBlockByRowIndex($rowIndex)))
   {
     # We have a binary index with a block covering this row, so try to use it to position ourselves before the row
@@ -514,7 +686,7 @@ sub seekRow($)
 
   # Read forwards until we have a row at or after our target row
   my $skipCount = 0;
-  while (($self->{rowHeader}->{type} ne 'BrtEndSheetData') && ($self->{rowHeader}->{data}->{row} < $rowIndex))
+  while (($self->{rowHeader}->{type} != Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA) && ($self->{rowHeader}->{data}->{row} < $rowIndex))
   {
     (!$self->skipRow()) && last;
     $skipCount++;
@@ -550,12 +722,14 @@ sub skipRow()
     {
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $rowHdr = $decoder->decodeHash(['row:u32', 'ixfe:u32', 'height:u16', 'flags1:u16', 'flags2:u8', 'ccolspan:u32']);
+      $self->{offsets}->{rows}->[$rowHdr->{row}] = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset(), data => $rowHdr};
       ($self->{debug}) && print main::Dumper($rowHdr);
       last;
     }
     elsif ($recType == Spreadsheet::Nifty::XLSB::RecordTypes::END_SHEET_DATA)
     {
+      $self->{offsets}->{endSheetData} = $rec->offset();
       $self->{rowHeader} = {type => $rec->type(), offset => $rec->offset()};
       last;
     }
@@ -578,7 +752,7 @@ sub skipRow()
       # Array shared formula
       my $decoder = Spreadsheet::Nifty::XLSB::Decode->decoder($rec->data());
       my $shared = $decoder->decodeHash(['minRow:u32', 'maxRow:u32', 'minCol:u32', 'maxCol:u32', 'flags:u8', 'formula:ParsedFormula']);
-      $shared->{isArray} = !!0;
+      $shared->{isArray} = !!1;
       $self->recordSharedFormula($shared);
     }
   }
@@ -648,6 +822,86 @@ sub workbook()
   my $self = shift();
 
   return $self->{workbook};
+}
+
+# Transforms a decoded DVal or DVal14 record into a DataValidation object.
+sub transformValidation($)
+{
+  my $self = shift();
+  my ($dVal) = @_;
+
+  my $validation = {};
+
+  $validation->{type} = $dVal->{flags} & 0xF;
+  $validation->{refs} = $dVal->{refs};
+  $validation->{errorStyle} = ($dVal->{flags} >> 4) & 0x7;
+  $validation->{operator} = ($dVal->{flags} >> 19) & 0xF;
+
+  my $flags = 0;
+  $flags |= ($dVal->{flags} & 0x000100) ? Spreadsheet::Nifty::DataValidation::FLAG_ALLOW_BLANK : 0;
+  $flags |= ($dVal->{flags} & 0x000200) ? 0 : Spreadsheet::Nifty::DataValidation::FLAG_SHOW_COMBO_BOX;
+  $flags |= ($dVal->{flags} & 0x040000) ? Spreadsheet::Nifty::DataValidation::FLAG_SHOW_INPUT_PROMPT : 0;
+  $flags |= ($dVal->{flags} & 0x080000) ? Spreadsheet::Nifty::DataValidation::FLAG_SHOW_ERROR_PROMPT : 0;
+  $validation->{flags} = $flags;
+
+  my $formula1;
+  if (defined($dVal->{formula1}) && defined($dVal->{formula1}->{tokenStream}) && length($dVal->{formula1}->{tokenStream}))
+  {
+    $formula1 = $formulaDecoder->decode($dVal->{formula1}->{tokenStream}, $dVal->{formula1}->{extraStream});
+  }
+
+  my $formula2;
+  if (defined($dVal->{formula2}) && defined($dVal->{formula2}->{tokenStream}) && length($dVal->{formula2}->{tokenStream}))
+  {
+    $formula2 = $formulaDecoder->decode($dVal->{formula2}->{tokenStream}, $dVal->{formula2}->{extraStream});
+  }
+
+  if ($validation->{type} == Spreadsheet::Nifty::DataValidation::TYPE_LIST)
+  {
+    # In XLSB, we no longer use a flag to detect the contents of packed inline values.
+    my $inline = ($formula1->getTokenCount() == 1) && ($formula1->getToken(0)->{type} == 0x17);
+    $validation->{list} = $formula1->retrieveValidationList($inline, {workbook => $self->{workbook}, sheetIndex => $self->{sheetIndex}});
+  }
+
+  $validation->{formulas} = [ $formula1, $formula2 ];
+
+  return Spreadsheet::Nifty::DataValidation->new($validation);
+}
+
+sub getDataValidations()
+{
+  my $self = shift();
+
+  $self->readEpilogueIfNeeded();
+
+  return [ map({ $self->transformValidation($_) } @{$self->{epilogue}->{dataValidations}->{validations} // []}) ];
+}
+
+sub getDataValidationsForRowCol($$)
+{
+  my $self = shift();
+  my ($r, $c) = @_;
+
+  $self->readEpilogueIfNeeded();
+
+  (!defined($self->{epilogue}->{dataValidations})) && return undef;
+
+  my $dataValidations = [];
+  for my $dv (@{$self->{epilogue}->{dataValidations}})
+  {
+    my $matched = !!0;
+    for my $ref (@{$dv->{refs}})
+    {
+      (($c < $ref->{minCol}) || ($c > $ref->{maxCol})) && next;
+      (($r < $ref->{minRow}) || ($r > $ref->{maxRow})) && next;
+      $matched = !!1;
+      last;
+    }
+    (!$matched) && next;
+    push(@{$dataValidations}, $self->transformValidation($dv));
+  }
+
+  return $dataValidations;
 }
 
 1;

@@ -654,6 +654,20 @@ sub getSheetNames()
   return [ map({ $_->{name} } @{$self->{workbook}->{boundsheets}}) ];
 }
 
+sub getSheetIndexByName($)
+{
+  my $self = shift();
+  my ($name) = @_;
+
+  my $list = $self->{workbook}->{boundsheets};
+  for (my $i = 0; $i < scalar(@{$list}); $i++)
+  {
+    ($list->[$i]->{name} eq $name) && return $i;
+  }
+
+  return undef;
+}
+
 sub getSheetCount()
 {
   my $self = shift();

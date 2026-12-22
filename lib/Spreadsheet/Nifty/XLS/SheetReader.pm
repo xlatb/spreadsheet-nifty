@@ -17,7 +17,7 @@ sub new()
 
   my $self = {};
   $self->{workbook}       = $workbook;
-  $self->{index}          = $index;
+  $self->{sheetIndex}     = $index;
   $self->{biff}           = $biff;
   $self->{header}         = undef;
   $self->{offsets}        = {bof => $offset, rows => [], firstCells => []};
@@ -46,7 +46,7 @@ sub open()
 {
   my $self = shift();
 
-  my $success = $self->readHeader();
+  my $success = $self->readPrologue();
   (!$success) && return 0;
 
   $self->checkIndex();
@@ -126,7 +126,7 @@ sub checkIndex()
 }
 
 # Reads a sheet's records up until the cell table (everything up until Dimensions record).
-sub readHeader()
+sub readPrologue()
 {
   my $self = shift();
 
@@ -146,7 +146,7 @@ sub readHeader()
   {
     if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF)
     {
-      $self->{workbook}->recordSheetOffsets($self->{index}, {'eof' => $rec->{offset}, 'next' => $self->{biff}->tell()});
+      $self->{workbook}->recordSheetOffsets($self->{sheetIndex}, {'eof' => $rec->{offset}, 'next' => $self->{biff}->tell()});
       last;
     }
     elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::INDEX)
@@ -194,6 +194,52 @@ sub readHeader()
   }
 
   return 1;
+}
+
+# Reads a sheet's epilogue records (everything after the cell table).
+sub readEpilogue()
+{
+  my $self = shift();
+
+  my $offset = $self->findEpilogue();
+  ($offset < 0) && return !!0;  # Couldn't find epilogue
+
+  $self->{epilogue} = {};
+
+  $self->{biff}->seek($offset);
+
+  while (defined(my $rec = $self->{biff}->readRecord()))
+  {
+    #printf("readEpilogue(): Read offset %d rec 0x%04X (%s)...\n", $rec->{offset}, $rec->{type}, $rec->{name} // '?');
+    if ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF)
+    {
+      $self->{workbook}->recordSheetOffsets($self->{sheetIndex}, {'eof' => $rec->{offset}, 'next' => $self->{biff}->tell()});
+      last;
+    }
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::D_VAL)
+    {
+      my $dVal = Spreadsheet::Nifty::XLS::Decode::decodeDVal($rec->{payload});
+      $self->{meta}->{dataValidations}->{header} = $dVal;
+      $self->{meta}->{dataValidations}->{validations} = [];
+    }
+    elsif ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::DV)
+    {
+      my $dv = Spreadsheet::Nifty::XLS::Decode::decodeDv($rec->{payload});
+      push(@{$self->{meta}->{dataValidations}->{validations}}, $dv);
+    }
+  }
+
+  $self->{meta}->{epilogueRead} = !!1;
+  return !!1;
+}
+
+sub readEpilogueIfNeeded()
+{
+  my $self = shift();
+
+  ($self->{meta}->{epilogueRead}) && return !!1;  # Already read it
+
+  return $self->readEpilogue();
 }
 
 # Given an AutoFilterInfo record, reads the section.
@@ -468,7 +514,7 @@ sub findRowViaScan($)
   $self->{biff}->seek($offset);
   while (defined(my $rec = $self->{biff}->readRecord()))
   {
-    ($self->{debug}) && printf("findRowViaScan(): Read offset %d rec %s...\n", $rec->{offset}, $rec->{name} // '?');
+    ($self->{debug}) && printf("findRowViaScan(): Read offset %d rec 0x%04X (%s)...\n", $rec->{offset}, $rec->{type}, $rec->{name} // '?');
     ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF) && last;  # End of sheet
 
     # NOTE: There are files where there is no Row record for a row that does
@@ -792,6 +838,52 @@ sub findRowFirstCellViaScan($)
   }
 }
 
+# Finds the seek offset of the epilogue (the records after the cell table).
+# Returns a negative value if the epilogue could not be found.
+sub findEpilogue()
+{
+  my $self = shift();
+
+  # Use cached value if available
+  if (defined($self->{offsets}->{epilogue}))
+  {
+    return $self->{offsets}->{epilogue};
+  }
+
+  # Find the seek offset of the final row of the cell table
+  my $maxRow = $self->{header}->{dimensions}->{maxRow};  # NOTE: The stored maxRow is actually the index of the first empty trailing row
+  my $offset;
+  if ($maxRow > 0)
+  {
+    $offset = $self->findRowFirstCell($maxRow - 1);
+  }
+  else
+  {
+    $offset = $self->{offsets}->{body};  # Empty cell table? Start at the beginning
+  }
+
+  # Seek to our offset
+  ($self->{debug}) && printf("findEpilogue(): Seeking to final row at %d...\n", $offset);
+  $self->{biff}->seek($offset);
+
+  # Skip over final row cell data
+  my $rec;
+  while (defined($rec = $self->{biff}->readRecord()))
+  {
+    ($self->{debug}) && printf("findEpilogue(): Read offset %d rec 0x%04X (%s)...\n", $rec->{offset}, $rec->{type}, $rec->{name} // '?');
+    ($rec->{type} == Spreadsheet::Nifty::XLS::RecordTypes::EOF) && return -1;  # Hit end of sheet while looking for epilogue
+
+    if ((!$self->isRecordTypeCell($rec->{type})) && ($rec->{type} != Spreadsheet::Nifty::XLS::RecordTypes::ROW))
+    {
+      last;  # Not a cell table record
+    }
+  }
+
+  ($self->{debug}) && printf("findEpilogue(): Found epilogue at %d, rec 0x%04X (%s).\n", $rec->{offset}, $rec->{type}, $rec->{name} // '?');
+  $self->{offsets}->{epilogue} = $rec->{offset};
+  return $rec->{offset};
+}
+
 # Reads cell records for the given row.
 sub readRowCells($)
 {
@@ -1035,6 +1127,85 @@ sub getAutoFilterState()
   my $self = shift();
 
   return $self->{header}->{autoFilter};
+}
+
+# Transforms a decoded Dv record into a DataValidation object.
+sub transformValidation($)
+{
+  my $self = shift();
+  my ($dv) = @_;
+
+  my $validation = {};
+
+  $validation->{type} = $dv->{flags} & 0xF;
+  $validation->{refs} = $dv->{refs};
+  $validation->{errorStyle} = ($dv->{flags} >> 4) & 0x7;
+  $validation->{operator} = ($dv->{flags} >> 19) & 0xF;
+
+  my $flags = 0;
+  $flags |= ($dv->{flags} & 0x000100) ? Spreadsheet::Nifty::DataValidation::FLAG_ALLOW_BLANK : 0;
+  $flags |= ($dv->{flags} & 0x000200) ? 0 : Spreadsheet::Nifty::DataValidation::FLAG_SHOW_COMBO_BOX;
+  $flags |= ($dv->{flags} & 0x040000) ? Spreadsheet::Nifty::DataValidation::FLAG_SHOW_INPUT_PROMPT : 0;
+  $flags |= ($dv->{flags} & 0x080000) ? Spreadsheet::Nifty::DataValidation::FLAG_SHOW_ERROR_PROMPT : 0;
+  $validation->{flags} = $flags;
+
+  my $formula1;
+  if (defined($dv->{formula1}) && defined($dv->{formula1}->{tokenStream}) && length($dv->{formula1}->{tokenStream}))
+  {
+    $formula1 = $self->{formulaDecoder}->decode($dv->{formula1}->{tokenStream});
+  }
+
+  my $formula2;
+  if (defined($dv->{formula2}) && defined($dv->{formula2}->{tokenStream}) && length($dv->{formula2}->{tokenStream}))
+  {
+    $formula2 = $self->{formulaDecoder}->decode($dv->{formula2}->{tokenStream});
+  }
+
+  if ($validation->{type} == Spreadsheet::Nifty::DataValidation::TYPE_LIST)
+  {
+    my $inline = $dv->{flags} & 0x80;
+    $validation->{list} = $formula1->retrieveValidationList($inline, {workbook => $self->{workbook}, sheetIndex => $self->{sheetIndex}});
+  }
+
+  $validation->{formulas} = [ $formula1, $formula2 ];
+
+  return Spreadsheet::Nifty::DataValidation->new($validation);
+}
+
+sub getDataValidations()
+{
+  my $self = shift();
+
+  $self->readEpilogueIfNeeded();
+
+  return [ map({ $self->transformValidation($_) } @{$self->{meta}->{dataValidations}->{validations} // []}) ];
+}
+
+sub getDataValidationsForRowCol($$)
+{
+  my $self = shift();
+  my ($r, $c) = @_;
+
+  $self->readEpilogueIfNeeded();
+
+  (!defined($self->{meta}->{dataValidations})) && return undef;
+
+  my $dataValidations = [];
+  for my $dv (@{$self->{meta}->{dataValidations}})
+  {
+    my $matched = !!0;
+    for my $ref (@{$dv->{refs}})
+    {
+      (($c < $ref->{minCol}) || ($c > $ref->{maxCol})) && next;
+      (($r < $ref->{minRow}) || ($r > $ref->{maxRow})) && next;
+      $matched = !!1;
+      last;
+    }
+    (!$matched) && next;
+    push(@{$dataValidations}, $self->transformValidation($dv));
+  }
+
+  return $dataValidations;
 }
 
 1;

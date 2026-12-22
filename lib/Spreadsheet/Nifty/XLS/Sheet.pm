@@ -217,4 +217,19 @@ sub getAutoFilter()
   return $autoFilter;
 }
 
+sub getDataValidations()
+{
+  my $self = shift();
+
+  return $self->{reader}->getDataValidations();
+}
+
+sub getDataValidationsForRowCol($$)
+{
+  my $self = shift();
+  my ($r, $c) = @_;
+
+  return $self->{reader}->getDataValidationsForRowCol($r, $c);
+}
+
 1;

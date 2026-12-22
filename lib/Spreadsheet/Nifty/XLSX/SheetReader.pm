@@ -485,7 +485,7 @@ sub getDataValidations()
 }
 
 # Returns data validations that cover the given cell
-sub getDataValidationsForCell($$)
+sub getDataValidationsForRowCol($$)
 {
   my $self = shift();
   my ($r, $c) = @_;

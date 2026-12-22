@@ -97,4 +97,19 @@ sub getColDimensions()
   return $self->{sheetReader}->getColDimensions();
 }
 
+sub getDataValidations()
+{
+  my $self = shift();
+
+  return $self->{sheetReader}->getDataValidations();
+}
+
+sub getDataValidationsForRowCol($$)
+{
+  my $self = shift();
+  my ($r, $c) = @_;
+
+  return $self->{sheetReader}->getDataValidationsForRowCol($r, $c);
+}
+
 1;

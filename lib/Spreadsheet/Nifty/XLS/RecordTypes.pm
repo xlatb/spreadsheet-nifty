@@ -70,8 +70,8 @@ use constant
   TABLE          => 0x0236,  # Called 'DATATABLE' by OpenOffice, 'Table' by MS
 
   # Worksheet epilogue
-  D_VAL          => 0x01B2,
-  DV             => 0x01BE,
+  D_VAL          => 0x01B2,  # Called 'DATAVALIDATIONS' by OpenOffice, 'DVal' by MS
+  DV             => 0x01BE,  # Called 'DATAVALIDATION' by OpenOffice, 'Dv' by MS
 
   # General
   CONTINUE       => 0x003C,

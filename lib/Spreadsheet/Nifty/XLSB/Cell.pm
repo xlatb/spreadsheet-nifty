@@ -126,7 +126,7 @@ sub formula()
   (!defined($self->{p}->{f})) && return undef;
 
   # TODO: Retrieve a formulaDecoder from the context
-  my $formula = $formulaDecoder->decode($self->{p}->{f}->{tokenStream}, $self->{p}->{f}->{extra});
+  my $formula = $formulaDecoder->decode($self->{p}->{f}->{tokenStream}, $self->{p}->{f}->{extraStream});
   #print main::Dumper($formula);
   my $context = {col => $self->{p}->{x}, row => $self->{p}->{y}, sheetReader => $self->{ctx}->()};
 
